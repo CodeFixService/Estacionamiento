@@ -66,6 +66,8 @@ img { max-width: 100%; display: block; }
   width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; font-weight: 900;
   background: linear-gradient(135deg, var(--brand), #0b1020); color: #fff; font-size: 19px;
 }
+/* Ícono real de la app (icons/icon-192.png) en la cabecera y el ingreso (antes: letra "P" sobre el color). */
+.logo-p { background: #0b1020 url(../icons/icon-192.png) center / cover no-repeat; color: transparent; overflow: hidden; }
 .top-acc { display: flex; align-items: center; gap: 8px; }
 .chip-admin { background: #0b1020; color: #fff; font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 99px; letter-spacing: .06em; }
 .mini-av { width: 34px; height: 34px; border-radius: 50%; overflow: hidden; }
