@@ -431,6 +431,26 @@
       '<div class="small">' + (x.soy_dueno ? '👤 ' + esc(x.otro.nombre) : '🅿️ ' + esc(x.otro.nombre)) + ' · ' + clp(x.total) + '</div></div>' +
       '<div style="text-align:right">' + pill(ESTADO_ARR[x.estado] || ['', x.estado]) + (PAGO[x.pago_estado] ? '<div style="margin-top:4px">' + pill(PAGO[x.pago_estado]) + '</div>' : '') + '</div></div></a>';
   }
+  // QA 1.8.25: barra universal (núcleo filtro.js). Las bandejas quedan; un estado de otra bandeja la abre; al cambiar de bandeja a mano se suelta.
+  const sinEmoji = (t) => String(t).replace(/^[^\p{L}\p{N}]+/u, '');
+  const fxA = (a) => Object.keys(a).map((k) => ' data-cfx-' + k + '="' + esc(String(a[k] == null ? '' : a[k])) + '"').join('');
+  const fxArr = (x) => fxA({ estado: x.estado, pago: x.pago_estado || 'nada', rol: x.soy_dueno ? 'dueno' : 'arriendo', lugar: (x.est && x.est.id) || '', modal: x.modalidad,
+    fecha: x.inicio, nombre: (x.est && x.est.titulo) || '', monto: x.total || 0, buscar: [x.otro && x.otro.nombre, x.patente].filter(Boolean).join(' ') });
+  function montarFxRs(l, f, lista) {
+    const nodo = $('fxRs'); if (!window.CFX_FILTRO || !nodo || !l.length) return;
+    const lugares = Array.from(new Map(l.filter((x) => x.est && x.est.id).map((x) => [x.est.id, x.est.titulo])).entries());
+    const fx = CFX_FILTRO.montar(nodo, { en: $('rsL') || $('rsC'), items: '[data-ar]', buscar: 'Buscar lugar o patente…', clave: 'est-reservas', vacio: 'Ninguna reserva coincide',
+      grupos: [{ k: 'estado', t: 'Estado', op: Object.keys(ESTADO_ARR).map((k) => [k, sinEmoji(ESTADO_ARR[k][1])]) }, { k: 'pago', t: 'Pago', op: Object.keys(PAGO).map((k) => [k, sinEmoji(PAGO[k][1])]) },
+        { k: 'rol', t: 'Rol', op: [['dueno', 'Soy dueño'], ['arriendo', 'Arriendo']] }, { k: 'lugar', t: 'Lugar', op: lugares }, { k: 'modal', t: 'Modalidad', op: Object.keys(MODAL).map((k) => [k, MODAL[k]]) }],
+      fecha: true, orden: [['', 'Como vienen'], ['antiguo', 'Más antiguas'], ['monto', 'Mayor monto']],
+      alElegir: (k, v) => {
+        if (k !== 'estado' || !v || lista.some((x) => x.estado === v)) return;
+        const b = FILTROS.map((t) => t[0]).find((t) => filtrar(l, t).some((x) => x.estado === v));
+        if (b && b !== f) location.hash = '#/reservas/' + b;
+      } });
+    const v = fx.estado.g.estado;
+    if (v && !lista.some((x) => x.estado === v) && l.some((x) => x.estado === v)) { delete fx.estado.g.estado; fx.refrescar(); fx.aplicar(); }
+  }
   async function vReservas(f) {
     V.innerHTML = '<h1>Reservas</h1><div id="rsC"><div class="spin"></div></div>';
     let l, p;
@@ -445,7 +465,10 @@
       .map((k) => '<a class="kpi" href="#/reservas/' + k[0] + '" style="color:var(--ink)"><b>' + k[2] + '</b><small class="t">' + k[1] + '</small></a>').join('') + '</div>' +
       (falta.length ? '<div class="card" style="margin-top:12px"><b>✅ Lo que te falta configurar</b>' + falta.map((x) => '<a class="row" style="margin-top:8px" href="' + x[0] + '">' + x[1] + ' →</a>').join('') + '</div>' : '') +
       '<div class="seg" style="margin-top:14px">' + FILTROS.map((t) => '<a href="#/reservas/' + t[0] + '" class="' + (t[0] === f ? 'on' : '') + '">' + t[1] + ' <small>' + filtrar(l, t[0]).length + '</small></a>').join('') + '</div>' +
-      (lista.length ? lista.map(tarjetaArriendo).join('') : '<div class="vacio">' + ico('car') + '<p>' + (f === 'mias' ? 'Aún no arriendas. Busca en el mapa y reserva.' : 'Nada por aquí.') + '</p>' + (f === 'mias' ? '<a class="btn" href="#/">Ir al mapa</a>' : '') + '</div>');
+      '<div id="fxRs"></div>' +
+      (lista.length ? '<div id="rsL">' + lista.map((x) => tarjetaArriendo(x).replace('<a class="card"', '<a class="card" data-ar' + fxArr(x))).join('') + '</div>'
+        : '<div class="vacio">' + ico('car') + '<p>' + (f === 'mias' ? 'Aún no arriendas. Busca en el mapa y reserva.' : 'Nada por aquí.') + '</p>' + (f === 'mias' ? '<a class="btn" href="#/">Ir al mapa</a>' : '') + '</div>');
+    montarFxRs(l, f, lista);
     U.ponerIconos($('rsC'));
     U.centrarSeg($('rsC'));
     pedirCalificacion(l);
@@ -670,13 +693,18 @@
     T.innerHTML = (r.length && a.link_listo === false ? '<div id="pubSinMedio"></div>' : '') + '<div class="row between"><span class="muted small">Usas ' + r.length + ' de ' + a.lim.publicar + ' publicaciones</span><a class="btn small" href="#/publicar">' + ico('plus') + ' Publicar</a></div>' +
       '<div class="barra"><i style="width:' + Math.min(100, r.length / Math.max(1, a.lim.publicar) * 100) + '%"></i></div>' +
       (!Api.puede('destacado') ? '<a class="aviso" style="display:block;margin:10px 0;color:var(--ink)" href="#/premium">⭐ <b>Premium:</b> publica más, pin dorado destacado y estadísticas.</a>' : '') +
-      (r.length ? r.map((e) => '<div class="card" style="margin-top:10px"><a class="row" href="#/e/' + e.id + '" style="color:var(--ink)">' + imgMini(e.foto) + '<div class="grow"><b>' + esc(e.titulo) + '</b><div class="small muted">' + esc(e.comuna || '') + '</div><div class="small">' + esc(precioTxt(e)) + '</div>' +
+      (r.length ? '<div id="fxPub"></div><div id="pubL">' + r.map((e) => '<div class="card" data-pub' + fxA({ est: e.estado, vis: e.visible ? 'si' : 'no', comuna: e.comuna || '', nombre: e.titulo,
+        vistas: (e.stats && e.stats.vistas) || 0 }) + ' style="margin-top:10px"><a class="row" href="#/e/' + e.id + '" style="color:var(--ink)">' + imgMini(e.foto) + '<div class="grow"><b>' + esc(e.titulo) + '</b><div class="small muted">' + esc(e.comuna || '') + '</div><div class="small">' + esc(precioTxt(e)) + '</div>' +
           '<div style="margin-top:4px">' + pill(ESTADO_EST[e.estado]) + (!e.visible ? ' <span class="pill warn">No visible: supera tu plan</span>' : '') + '</div></div></a>' +
           (e.stats ? '<div class="row small muted" style="margin-top:8px;gap:14px">' + ico('eye') + ' ' + e.stats.vistas + ' visitas · ❤️ ' + e.stats.favoritos + ' · 📩 ' + e.stats.solicitudes + ' reservas</div>'
             : '<div class="small muted" style="margin-top:8px">📊 Estadísticas: <a href="#/premium">solo Premium</a></div>') +
           '<div class="row" style="margin-top:10px"><select data-est="' + e.id + '" class="grow"' + (e.estado === 'oculto' ? ' disabled' : '') + '>' + ['disponible', 'ocupado', 'pausado'].map((s) => '<option value="' + s + '"' + (e.estado === s ? ' selected' : '') + '>' + ESTADO_EST[s][1] + '</option>').join('') + '</select>' +
-          '<a class="btn sec small" href="#/editar/' + e.id + '">' + ico('edit') + ' Editar</a></div></div>').join('')
+          '<a class="btn sec small" href="#/editar/' + e.id + '">' + ico('edit') + ' Editar</a></div></div>').join('') + '</div>'
         : '<div class="vacio">' + ico('car') + '<p>¿Tienes un estacionamiento sin usar? Publícalo y gana plata extra.</p><a class="btn" href="#/publicar">Publicar ahora</a></div>');
+    // QA 1.8.26: barra universal con 6 o más publicaciones.
+    if (window.CFX_FILTRO && T.querySelector('#fxPub')) CFX_FILTRO.montar(T.querySelector('#fxPub'), { en: T.querySelector('#pubL'), items: '[data-pub]', min: 6, buscar: 'Buscar publicación…', clave: 'est-publicados',
+      vacio: 'Ninguna publicación coincide', grupos: [{ k: 'est', t: 'Estado', op: Object.keys(ESTADO_EST).map((k) => [k, ESTADO_EST[k][1]]) }, { k: 'vis', t: 'Visible', op: [['si', 'Visible'], ['no', 'Supera tu plan']] },
+        { k: 'comuna', t: 'Comuna', auto: true }], orden: [['', 'Como vienen'], ['az', 'A–Z'], ['vistas', 'Más visitas']] });
     U.ponerIconos(T);
     if (T.querySelector('#pubSinMedio') && window.CFX_COBRO) CFX_COBRO.sinMedios(T.querySelector('#pubSinMedio'), { titulo: 'Tus arrendatarios no pueden pagar en línea.', texto: 'Hoy coordinan el pago por el chat.', ir: '#/mas/links' });
     T.onchange = async (ev) => {
@@ -885,9 +913,12 @@
     try {
       const r = await Api.rpc('mis_conversaciones');
       $('chC').innerHTML = (!Api.admin() ? '<button class="item" id="chSop" style="width:100%;text-align:left;cursor:pointer;font:inherit"><span class="av" style="--c:#0b1020">🛟</span><div class="grow"><b>Soporte Estaciona</b><div class="small muted">¿Algún problema? Escríbenos aquí</div></div></button><div class="sec-tit">Conversaciones</div>' : '') +
-        (r.length ? r.map((c) => '<a class="item" href="#/chat/' + c.id + '">' + avatar(c.otro) + '<div class="grow"><div class="row between"><b class="ell">' + nombreCon(c.otro) + '</b><span class="small muted">' + hace(c.ultimo) + '</span></div>' +
-            '<div class="row between"><span class="small muted ell">' + (c.mio ? 'Tú: ' : '') + esc(c.texto || '') + '</span>' + (c.no_leidos ? '<span class="pill" style="background:var(--brand);color:var(--brand-ink)">' + c.no_leidos + '</span>' : '') + '</div></div></a>').join('')
+        (r.length ? '<div id="fxCh"></div><div id="chL">' + r.map((c) => '<a class="item" data-ch' + fxA({ leido: c.no_leidos ? 'no' : 'si', fecha: c.ultimo, nombre: (c.otro && c.otro.nombre) || '', buscar: c.texto || '' }) + ' href="#/chat/' + c.id + '">' + avatar(c.otro) + '<div class="grow"><div class="row between"><b class="ell">' + nombreCon(c.otro) + '</b><span class="small muted">' + hace(c.ultimo) + '</span></div>' +
+            '<div class="row between"><span class="small muted ell">' + (c.mio ? 'Tú: ' : '') + esc(c.texto || '') + '</span>' + (c.no_leidos ? '<span class="pill" style="background:var(--brand);color:var(--brand-ink)">' + c.no_leidos + '</span>' : '') + '</div></div></a>').join('') + '</div>'
           : '<div class="vacio">' + ico('chat') + '<p>Aún no tienes conversaciones. Escribe a un dueño desde un estacionamiento.</p></div>');
+      // QA 1.8.26: barra universal con 6 o más conversaciones.
+      if (window.CFX_FILTRO && $('fxCh')) CFX_FILTRO.montar($('fxCh'), { en: $('chL'), items: '[data-ch]', min: 6, buscar: 'Buscar conversación…', clave: 'est-chat', vacio: 'Ninguna conversación coincide',
+        grupos: [{ k: 'leido', t: 'Mensajes', todos: 'Todas', op: [['no', 'Sin leer'], ['si', 'Leídas']] }], fecha: true, orden: true });
       U.ponerIconos($('chC'));
       if ($('chSop')) $('chSop').onclick = async () => { try { location.hash = '#/chat/' + await Api.rpc('soporte'); } catch (e) { fallo(e); } };
     } catch (e) { $('chC').innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; }

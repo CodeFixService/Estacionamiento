@@ -1,6 +1,6 @@
 {
-  "version": "2.69",
+  "version": "2.70",
   "bd": 83,
-  "notas": "🎨 Ícono: el ingreso y la barra de arriba muestran el ícono nuevo de la app (o tu logo si lo subiste); las otras apps de CodeFix se ven con su ícono real.",
+  "notas": "🔎 Buscar y filtrar: Reservas (estado, pago, rol, lugar y modalidad; elegir un estado abre su bandeja), Publicados y Chat con la misma barra.",
   "funcion": "1.4"
 }

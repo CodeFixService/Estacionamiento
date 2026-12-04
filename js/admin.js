@@ -124,12 +124,13 @@
     },
 
     async usuarios(C) {
-      C.innerHTML = '<div class="row"><input id="uQ" placeholder="Nombre o RUT" class="grow"><select id="uF" style="width:auto"><option value="">Todos</option><option value="premium">Premium</option><option value="gratis">Gratis</option><option value="por_vencer">Por vencer (7 días)</option><option value="inactivos">Inactivos (30 días)</option>' +
-        '<option value="verificados">Verificados</option><option value="sin_verificar">Sin verificar</option><option value="suspendidos">Suspendidos</option></select></div><div id="uL"><div class="spin"></div></div><button class="btn line block" id="uMas" hidden style="margin-top:10px">Ver más</button>';
-      let off = 0, t;
+      // QA 1.8.27: barra universal (núcleo filtro.js); la búsqueda y el filtro van al servidor (la lista viene de a 50).
+      C.innerHTML = '<div id="uFx"></div><div id="uL"><div class="spin"></div></div><button class="btn line block" id="uMas" hidden style="margin-top:10px">Ver más</button>';
+      let off = 0, t, fxU = null;
       const cargar = async (mas) => {
         off = mas ? off + 50 : 0;
-        const r = await Api.rpc('admin_usuarios', { p_q: $('uQ').value, p_filtro: $('uF').value, p_off: off });
+        const e = fxU ? fxU.estado : { q: '', g: {} };
+        const r = await Api.rpc('admin_usuarios', { p_q: e.q || '', p_filtro: e.g.f || '', p_off: off });
         const html = r.map((u) => '<div class="card" style="margin-top:10px" data-id="' + u.id + '" data-n="' + esc(u.nombre) + '"><div class="row">' + avatar(u) + '<div class="grow"><b>' + nombreCon(u) + '</b>' + (u.suspendido ? ' <span class="pill bad">Suspendido</span>' : '') +
           '<div class="small muted ell">' + esc(u.email) + (u.rut && u.rut[0] !== 'X' ? ' · RUT ' + esc(U.rutFormato(u.rut)) : '') + '</div>' +
           '<div class="small">' + (u.admin ? 'Administrador' : u.premium ? '⭐ ' + (u.plan_origen === 'prueba' ? 'Prueba' : 'Premium') + (u.premium_hasta && !/infinity/i.test(String(u.premium_hasta)) ? ' hasta ' + fecha(u.premium_hasta) : ' de por vida') : 'Gratis') +
@@ -142,8 +143,12 @@
         $('uMas').hidden = r.length < 50;
         U.ponerIconos($('uL'));
       };
-      $('uQ').oninput = () => { clearTimeout(t); t = setTimeout(() => cargar(false).catch((e) => toast(e.message)), 350); };
-      $('uF').onchange = () => cargar(false).catch((e) => toast(e.message));
+      let primera = true;
+      if (window.CFX_FILTRO) fxU = CFX_FILTRO.montar($('uFx'), { buscar: 'Nombre, correo o RUT…', clave: 'est-adm-usuarios',
+        grupos: [{ k: 'f', t: 'Cuenta', op: [['premium', '⭐ Premium'], ['gratis', 'Gratis'], ['por_vencer', '⏳ Por vencer (7 días)'], ['inactivos', '😴 Inactivos (30 días)'],
+          ['verificados', '🪪 Verificados'], ['sin_verificar', 'Sin verificar'], ['suspendidos', '⛔ Suspendidos']] }],
+        alCambiar: () => { if (primera) return; clearTimeout(t); t = setTimeout(() => cargar(false).catch((er) => toast(er.message)), 350); } });
+      primera = false;
       $('uMas').onclick = () => cargar(true).catch((e) => toast(e.message));
       $('uL').onchange = async (e) => {
         const s = e.target.closest('[data-prem]'); if (!s || s.value === '') return;
@@ -171,12 +176,13 @@
     },
 
     async estacionamientos(C) {
-      C.innerHTML = '<div class="row" style="gap:8px;margin-bottom:10px"><a class="btn line grow" href="#/">🗺️ Ver mapa</a><a class="btn grow" href="#/publicar">＋ Agregar</a></div><input id="eQ" style="margin-bottom:14px" placeholder="Buscar lugar, comuna o dueño"><div id="eL"><div class="spin"></div></div><button class="btn line block" id="eMas" hidden style="margin-top:10px">Ver más</button>';
-      let off = 0, t;
+      C.innerHTML = '<div class="row" style="gap:8px;margin-bottom:10px"><a class="btn line grow" href="#/">🗺️ Ver mapa</a><a class="btn grow" href="#/publicar">＋ Agregar</a></div><div id="eFx"></div><div id="eL"><div class="spin"></div></div><button class="btn line block" id="eMas" hidden style="margin-top:10px">Ver más</button>';
+      let off = 0, t, fxE = null, q = '';
+      const fxA = (a) => Object.keys(a).map((k) => ' data-cfx-' + k + '="' + esc(String(a[k] == null ? '' : a[k])) + '"').join('');
       const cargar = async (mas) => {
         off = mas ? off + 50 : 0;
-        const r = await Api.rpc('admin_estacionamientos', { p_q: $('eQ').value, p_off: off });
-        const html = r.map((e) => '<div class="card" style="margin-top:10px" data-id="' + e.id + '"><a class="row" href="#/e/' + e.id + '" style="color:var(--ink)">' + imgMini(e.foto) + '<div class="grow"><b>' + esc(e.titulo) + '</b>' +
+        const r = await Api.rpc('admin_estacionamientos', { p_q: q, p_off: off });
+        const html = r.map((e) => '<div class="card" style="margin-top:10px" data-id="' + e.id + '"' + fxA({ est: e.estado, comuna: e.comuna || '', fecha: e.creado, nombre: e.titulo, vistas: e.vistas || 0 }) + '><a class="row" href="#/e/' + e.id + '" style="color:var(--ink)">' + imgMini(e.foto) + '<div class="grow"><b>' + esc(e.titulo) + '</b>' +
           '<div class="small muted">' + esc(e.direccion) + (e.comuna ? ', ' + esc(e.comuna) : '') + '</div><div class="small">' + esc(g.App.precioTxt(e)) + ' · ' + e.vistas + ' visitas</div>' +
           '<div class="small">Dueño: ' + esc(e.dueno) + ' · ' + fecha(e.creado) + ' · <span class="pill ' + g.App.ESTADO_EST[e.estado][0] + '">' + g.App.ESTADO_EST[e.estado][1] + '</span></div></div></a>' +
           '<div class="row" style="margin-top:10px"><button class="btn sec small grow" data-a="' + (e.estado === 'oculto' ? 'mostrar' : 'ocultar') + '">' + (e.estado === 'oculto' ? 'Volver a mostrar' : 'Ocultar del mapa') + '</button>' +
@@ -184,8 +190,14 @@
         if (mas) $('eL').insertAdjacentHTML('beforeend', html); else $('eL').innerHTML = html || '<div class="vacio">Sin resultados</div>';
         $('eMas').hidden = r.length < 50;
         U.ponerIconos($('eL'));
+        if (fxE) { fxE.aplicar(); fxE.refrescar(); }
       };
-      $('eQ').oninput = () => { clearTimeout(t); t = setTimeout(() => cargar(false).catch((e) => toast(e.message)), 350); };
+      // QA 1.8.27: barra universal. El texto busca en el servidor; estado, comuna, fecha y orden filtran lo cargado.
+      if (window.CFX_FILTRO) fxE = CFX_FILTRO.montar($('eFx'), { en: $('eL'), items: '[data-id]', buscar: 'Buscar lugar o dueño…', clave: 'est-adm-lugares', vacio: 'Ningún estacionamiento coincide',
+        grupos: [{ k: 'est', t: 'Estado', op: Object.keys(g.App.ESTADO_EST).map((k) => [k, g.App.ESTADO_EST[k][1]]) }, { k: 'comuna', t: 'Comuna', auto: true }],
+        fecha: true, orden: [['', 'Recientes'], ['antiguo', 'Antiguos'], ['az', 'A–Z'], ['vistas', 'Más visitas']],
+        alCambiar: (e) => { if ((e.q || '') === q) return; q = e.q || ''; clearTimeout(t); t = setTimeout(() => cargar(false).catch((er) => toast(er.message)), 350); } });
+      q = fxE ? fxE.estado.q || '' : '';
       $('eMas').onclick = () => cargar(true).catch((e) => toast(e.message));
       $('eL').onclick = async (ev) => {
         const b = ev.target.closest('[data-a]'); if (!b) return;
