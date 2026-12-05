@@ -1393,7 +1393,34 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) buscarVersion(); });
   }
 
+  // G187 🔎 Buscador universal (núcleo buscar.js): va en la barra del mapa (js/mapa.js); aquí se suma lo de la cuenta.
+  //   Se registra al iniciar (el núcleo se carga después de este archivo).
+  function registrarBuscador() {
+    if (!window.CFX_BUSCAR || registrarBuscador.listo) return;
+    registrarBuscador.listo = true;
+    const nadmin = () => Api.logueado() && !Api.admin();
+    CFX_BUSCAR.atajo(() => !Api.logueado() ? [] : [
+      ['#/reservas', 'Reservas', 'Las tuyas y las de tus estacionamientos', 'recibo', 'arriendos solicitudes'],
+      ['#/publicar', 'Publicar estacionamiento', 'Arrienda tu espacio', 'mas', 'nuevo aviso'],
+      ['#/chat', 'Chat', 'Tus conversaciones', 'chat', 'mensajes'],
+      nadmin() && ['#/mas/estacionamientos', 'Mis estacionamientos', 'Tus avisos publicados', 'auto'],
+      nadmin() && ['#/mas/links', 'Links de pago', 'Cómo te pagan: link o ⚡ Mercado Pago', 'tarjeta', 'mercado pago transferencia cobro'],
+      nadmin() && ['#/mas/favoritos', 'Favoritos', '', 'corazon'],
+      nadmin() && ['#/mas/estadisticas', 'Estadísticas', '', 'grafico'],
+      nadmin() && ['#/mas/modulos', 'Módulos', 'Destacado, acceso QR, tarifas…', 'apps'],
+      nadmin() && ['#/mas/patentes', 'Mis patentes', 'Los autos con los que reservas', 'auto'],
+      nadmin() && ['#/premium', 'Mi plan', 'Free o Premium', 'estrella', 'premium pagar'],
+      ['#/mas/cuenta', 'Mi cuenta', 'QR, alerta de zona, respaldo y versión', 'usuario', 'clave'],
+      ['#/verificar', 'Verificar identidad', '', 'carnet']
+    ].filter(Boolean).map(([ir, t, d, ico, extra]) => ({ ir, t, d, ico, extra })));
+    CFX_BUSCAR.fuente({ k: 'arriendos', t: 'Tus reservas', ico: 'recibo', buscar: CFX_BUSCAR.lista(async () => !Api.logueado() ? [] : ((await Api.rpc('mis_arriendos')) || []).map((x) => ({
+      t: (x.est && x.est.titulo) || 'Reserva', d: fh(x.inicio) + ' · ' + ((x.otro && x.otro.nombre) || '') + ' · ' + sinEmoji((ESTADO_ARR[x.estado] || ['', x.estado])[1] || x.estado),
+      extra: [x.patente, x.estado].filter(Boolean).join(' '), ico: 'recibo', ir: '#/r/' + x.id })), { ttl: 30000 }) });
+    CFX_BUSCAR.fuente({ k: 'publicados', t: 'Tus estacionamientos', ico: 'auto', buscar: CFX_BUSCAR.lista(async () => !Api.logueado() || Api.admin() ? [] : ((await Api.rpc('mis_estacionamientos')) || []).map((e) => ({
+      t: e.titulo, d: [e.comuna, e.direccion].filter(Boolean).join(' · '), ico: 'auto', ir: '#/e/' + e.id })), { ttl: 30000 }) });
+  }
   async function iniciar() {
+    registrarBuscador();
     U.ponerIconos(document);
     Api.ajustes();
     $('btnEntrar').onclick = () => vLogin('', 'in');

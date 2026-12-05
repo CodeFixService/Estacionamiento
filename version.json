@@ -1,6 +1,6 @@
 {
-  "version": "2.76",
+  "version": "2.77",
   "bd": 85,
   "funcion": "1.4",
-  "notas": "⚡ Colores más rápidos: la rueda y los temas cambian al tiro, sin trabarse."
+  "notas": "🔎 La barra del mapa ahora busca también tus reservas, estacionamientos y opciones del Más."
 }

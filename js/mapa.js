@@ -232,8 +232,17 @@
     $('btnFiltros').onclick = abrirFiltros;
     $('btnLista').onclick = () => { $('hojaLista').hidden = false; lista(); };
     $('cerrarLista').onclick = () => { $('hojaLista').hidden = true; };
+    // G187 🔎 Buscador universal (núcleo buscar.js) en la MISMA barra del mapa: direcciones + pantallas, opciones del Más y tus datos (js/app.js suma lo suyo).
+    if (window.CFX_BUSCAR) {
+      const res = document.createElement('div');
+      $('fBuscar').after(res);
+      CFX_BUSCAR.montar(res, { campo: $('qBuscar'), texto: 'Busca una dirección, comuna o algo de la app',
+        fuentes: [{ k: 'direcciones', t: 'Direcciones', ico: 'pin', min: 3, max: 5, buscar: async (q) => (await buscar(q)).map((x) => ({
+          t: x.nombre, ico: 'pin', accion: () => { mapa.setView([x.lat, x.lng], 16); } })) }] });
+      $('fBuscar').onsubmit = (e) => e.preventDefault();
+    }
     let tb;
-    $('qBuscar').addEventListener('input', () => {
+    if (!window.CFX_BUSCAR) $('qBuscar').addEventListener('input', () => {
       clearTimeout(tb);
       const q = $('qBuscar').value.trim();
       if (q.length < 3) { $('resBuscar').hidden = true; return; }
@@ -249,7 +258,7 @@
         } catch (e) { /* sin red */ }
       }, 450);
     });
-    $('fBuscar').onsubmit = (e) => { e.preventDefault(); const b = $('resBuscar').querySelector('button[data-i]'); if (b) b.click(); };
+    if (!window.CFX_BUSCAR) $('fBuscar').onsubmit = (e) => { e.preventDefault(); const b = $('resBuscar').querySelector('button[data-i]'); if (b) b.click(); };
     chips();
     cargar(true);
     if (!vista && navigator.permissions) {
