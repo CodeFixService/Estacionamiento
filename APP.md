@@ -36,7 +36,7 @@
 - 🙂 G148 (2.43, núcleo 3.43): perfiles sin ícono → foto o la letra del nombre (el ícono guardado se conserva, no se muestra).
 - 🔁 G162 (2.56 · bd 81, núcleo 3.56): módulo 'suscripciones' = 🔁 Arriendos recurrentes (núcleo recurrente.js; nombre + WhatsApp del arrendatario, sin cuenta amarrada). Gancho cfx_negocio_nombre_app (perfiles.nombre). Prueba g162b.js.
 
-## 📱 G164 b (2.70 · bd 84, núcleo 3.82)
+## 📱 G164 b (2.71 · bd 84, núcleo 3.83)
 - ✏️ Nombre propio de cada equipo (⚙️ Mi cuenta → Avanzado → 📱 Mis equipos → ✏️). 📱 Equipos extra a la venta: tarjeta **Más equipos conectados** arriba de 🧩 Módulos y en Mis equipos (+1/+3/+5, precio por equipo desde el CM, $500 por defecto). Todo en el núcleo (equipos.js, equipos.sql); la app no tiene código propio.
 
 ## 📱 G164 (2.61 · bd 83, núcleo 3.62)
