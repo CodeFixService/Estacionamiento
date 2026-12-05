@@ -897,7 +897,7 @@ insert into public.config (clave, valor) values
   ('dias_devolucion', '3'),          -- días que tiene el dueño para devolver un pago antes de avisar al administrador
   ('dias_anual', '365')              -- días de Premium que entrega el pago anual (el mensual usa la duración del plan)
 on conflict (clave) do nothing;
-insert into public.config (clave, valor) values ('version_bd', '84') on conflict (clave) do update set valor = excluded.valor;
+insert into public.config (clave, valor) values ('version_bd', '85') on conflict (clave) do update set valor = excluded.valor;
 alter table public.config enable row level security;
 
 create table if not exists public.textos (clave text primary key, valor text not null default '');
@@ -1199,9 +1199,7 @@ declare p public.perfiles := public._yo(); col text := lower(coalesce(p_color, '
 begin
   if length(trim(coalesce(p_nombre, ''))) < 2 then raise exception 'Escribe tu nombre'; end if;
   if col !~ '^#[0-9a-f]{6}$' then col := '#2563eb'; end if;
-  if not public._puede(p, 'color_libre') and col <> p.color and col not in ('#2563eb', '#0f172a', '#16a34a', '#dc2626', '#7c3aed', '#ea580c') then
-    raise exception 'El color libre (RGB) es Premium. Elige uno de la lista o hazte Premium.';
-  end if;
+  -- G185 c: el color libre (rueda de colores) es GRATIS para todos.
   if p_avatar is not null and p_avatar !~ ('^' || p.id || '/[A-Za-z0-9._-]+$') then raise exception 'Foto no válida'; end if;
   if w <> '' and length(regexp_replace(w, '\D', '', 'g')) not between 8 and 15 then raise exception 'Revisa tu WhatsApp (ej: +56912345678)'; end if;
   update public.perfiles set nombre = left(trim(p_nombre), 60), comuna = left(nullif(trim(p_comuna), ''), 40),
