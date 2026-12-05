@@ -2,7 +2,7 @@
 
 (Mapa completo pendiente: G42j.)
 
-- G187 (2.77 · núcleo 3.90): 🔎 la barra del mapa ES el buscador universal (js/mapa.js: CFX_BUSCAR modo campo sobre #qBuscar, direcciones = fuente) + js/app.js registrarBuscador() en iniciar(): atajos #/mas/…, mis_arriendos → #/r/id, mis_estacionamientos → #/e/id. Prueba: SaaS/pruebas/g187.js estaciona.
+- G189 (2.78 · núcleo 3.92): 🔎 la barra del mapa ES el buscador universal (js/mapa.js: CFX_BUSCAR modo campo sobre #qBuscar, direcciones = fuente) + js/app.js registrarBuscador() en iniciar(): atajos #/mas/…, mis_arriendos → #/r/id, mis_estacionamientos → #/e/id. Prueba: SaaS/pruebas/g189.js estaciona.
 
 ## 🅿️ Reservas (G84)
 - Tabla `arriendos` (instalar.sql ~l.71 + columnas ~l.955) · funciones: solicitar_arriendo (con p_patente), subir_comprobante, responder_arriendo, cerrar_arriendo (cancelar/finalizar/devuelto; finalizar antes = devolución proporcional en devolver_monto), pedir_extension / responder_extension (ext_*), mis_arriendos.

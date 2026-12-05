@@ -1393,7 +1393,7 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) buscarVersion(); });
   }
 
-  // G187 🔎 Buscador universal (núcleo buscar.js): va en la barra del mapa (js/mapa.js); aquí se suma lo de la cuenta.
+  // G189 🔎 Buscador universal (núcleo buscar.js): va en la barra del mapa (js/mapa.js); aquí se suma lo de la cuenta.
   //   Se registra al iniciar (el núcleo se carga después de este archivo).
   function registrarBuscador() {
     if (!window.CFX_BUSCAR || registrarBuscador.listo) return;

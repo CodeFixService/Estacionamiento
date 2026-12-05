@@ -232,7 +232,7 @@
     $('btnFiltros').onclick = abrirFiltros;
     $('btnLista').onclick = () => { $('hojaLista').hidden = false; lista(); };
     $('cerrarLista').onclick = () => { $('hojaLista').hidden = true; };
-    // G187 🔎 Buscador universal (núcleo buscar.js) en la MISMA barra del mapa: direcciones + pantallas, opciones del Más y tus datos (js/app.js suma lo suyo).
+    // G189 🔎 Buscador universal (núcleo buscar.js) en la MISMA barra del mapa: direcciones + pantallas, opciones del Más y tus datos (js/app.js suma lo suyo).
     if (window.CFX_BUSCAR) {
       const res = document.createElement('div');
       $('fBuscar').after(res);
