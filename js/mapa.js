@@ -206,13 +206,37 @@
     };
   }
 
+  /* G202 Estaciona #4: GPS preciso. La primera lectura suele venir de la red (marca en la avenida):
+     se escucha el GPS unos segundos (watchPosition) y se queda con la de mejor `accuracy`.
+     alMejorar(p) se llama cada vez que mejora; listo(p|null) al final (null = sin ubicación). */
+  function ubicarPreciso(alMejorar, listo, opc) {
+    const o = Object.assign({ ms: 8000, meta: 15 }, opc || {});
+    if (!navigator.geolocation) { listo(null); return () => {}; }
+    let mejor = null, fin = false, id = null, tope = null;
+    const terminar = () => { if (fin) return; fin = true; if (id != null) navigator.geolocation.clearWatch(id); clearTimeout(tope); listo(mejor); };
+    id = navigator.geolocation.watchPosition((p) => {
+      if (fin) return;
+      if (!mejor || p.coords.accuracy < mejor.coords.accuracy) { mejor = p; alMejorar(p); }
+      if (p.coords.accuracy <= o.meta) terminar();
+    }, (e) => { if (e && e.code === 1) terminar(); }, { enableHighAccuracy: true, timeout: o.ms, maximumAge: 0 });
+    tope = setTimeout(terminar, o.ms);
+    return terminar;
+  }
+
+  let yoCirculo = null;
   function cercaDeMi(silencioso) {
     if (!navigator.geolocation) { if (!silencioso) toast('Tu navegador no permite ubicación'); return; }
-    navigator.geolocation.getCurrentPosition((p) => {
-      const ll = [p.coords.latitude, p.coords.longitude];
+    let primera = true;
+    ubicarPreciso((p) => {
+      const ll = [p.coords.latitude, p.coords.longitude], r = Math.min(p.coords.accuracy || 0, 2000);
       if (yoMarca) yoMarca.setLatLng(ll); else yoMarca = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).addTo(mapa);
-      mapa.setView(ll, 15);
-    }, () => { if (!silencioso) toast('No pudimos obtener tu ubicación (revisa el permiso)'); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+      // Círculo de precisión: muestra cuánto puede estar corrida la marca.
+      if (yoCirculo) yoCirculo.setLatLng(ll).setRadius(r); else yoCirculo = L.circle(ll, { radius: r, color: '#2563eb', weight: 1, fillColor: '#2563eb', fillOpacity: 0.12, interactive: false }).addTo(mapa);
+      if (primera) { mapa.setView(ll, 16); primera = false; } else mapa.panTo(ll);
+    }, (p) => {
+      if (!p) { if (!silencioso) toast('No pudimos obtener tu ubicación (revisa el permiso)'); return; }
+      if (!silencioso && p.coords.accuracy > 60) toast('Ubicación aproximada (±' + Math.round(p.coords.accuracy) + ' m). Activa el GPS para más precisión.');
+    });
   }
 
   // Cambió el modo claro/oscuro: se cambian solo las teselas (sin recargar la página ni mover el mapa).
@@ -307,7 +331,7 @@
   }
 
   g.Mapa = {
-    iniciar, buscar, inverso, mini, selector, caracs, repintar,
+    iniciar, buscar, inverso, mini, selector, caracs, repintar, ubicarPreciso,
     // Libera los mapas chicos (WebGL) al salir de una pantalla.
     limpiar() { while (minis.length) { try { minis.pop().remove(); } catch (e) { /* ya no existe */ } } },
     refrescar() { if (mapa) { setTimeout(() => { mapa.invalidateSize(); cargar(false); }, 60); } },

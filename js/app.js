@@ -607,7 +607,8 @@
       if (r.comuna) $('pCom').value = r.comuna;
       if (!$('pDir').value && r.direccion) $('pDir').value = r.direccion;
     });
-    $('pYo').onclick = () => navigator.geolocation && navigator.geolocation.getCurrentPosition((p) => sel.mover(p.coords.latitude, p.coords.longitude), () => toast('No pudimos obtener tu ubicación'), { enableHighAccuracy: true });
+    // G202 Estaciona #4: GPS preciso (mejor lectura en unos segundos), no la primera aproximada.
+    $('pYo').onclick = () => { toast('Buscando tu ubicación precisa…'); g.Mapa.ubicarPreciso(() => {}, (p) => { if (!p) toast('No pudimos obtener tu ubicación'); else sel.mover(p.coords.latitude, p.coords.longitude); }); };
     const buscarDir = async () => {
       const q = $('pBus').value.trim(); if (q.length < 3) return;
       try {
