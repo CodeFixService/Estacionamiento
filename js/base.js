@@ -121,7 +121,48 @@
     if (/permission denied/i.test(m)) return 'No tienes permiso para esto';
     return m.replace(/^\w*Error:\s*/, '');
   }
+  // G199 📴 Sin internet (bandeja del núcleo CFX_COLA): con sesión, las escrituras 🟢/🟡 pasan por la cola → con red igual que antes
+  //   (cfx_op: nunca se duplica) · sin red quedan ⏳ en el teléfono y se suben solas (error con .cola = aviso, no falla).
+  //   Los arriendos/extensiones (🟡) se confirman al volver: si el servidor los rechaza quedan ⚠️ en la bandeja con el motivo.
+  //   Las lecturas clave guardan la última respuesta y sin red la muestran ("📴 datos de hace X"). Lo 🔴 (pagos, chat, fotos…) va directo.
+  const ESCRIBE = new Set(('bloquear borrar_estacionamiento borrar_notificacion borrar_patente calificar cierre_borrar cierre_guardar descuento_guardar favorito ' +
+    'frecuentes_guardar guardar_alerta guardar_estacionamiento guardar_link guardar_patente guardar_perfil marcar_leidas tarifa_guardar ' +
+    'cerrar_arriendo espera_anotar pase_arriendo patente_arriendo pedir_extension renovar_arriendo responder_arriendo responder_extension solicitar_arriendo').split(' '));
+  const LEE = new Set(('panel mis_estacionamientos mis_arriendos mis_patentes mis_notificaciones ganancias frecuentes cierres_mios esperas_mias mis_favoritos ' +
+    'mis_links contadores mis_estadisticas mis_modulos').split(' '));
+  const ETIQUETA = { solicitar_arriendo: 'Pedir arriendo', responder_arriendo: 'Responder arriendo', cerrar_arriendo: 'Cerrar arriendo', renovar_arriendo: 'Renovar arriendo',
+    pedir_extension: 'Pedir extensión', responder_extension: 'Responder extensión', pase_arriendo: 'Pase', patente_arriendo: 'Patente del arriendo', espera_anotar: 'Lista de espera',
+    guardar_estacionamiento: 'Estacionamiento', tarifa_guardar: 'Tarifa', bloquear: 'Bloquear días' };
+  let colaUid = null, avisoViejo = 0;
+  const COLA = () => (colaUid && cuenta && cuenta.id === colaUid && window.CFX_COLA) || null;
+  function usarCola(c) {
+    const C = window.CFX_COLA; if (!C || !c || !c.id || colaUid === c.id) return;
+    colaUid = c.id; C.usar(sb, { app: 'estaciona', uid: c.id });
+    let antes = 0;
+    C.al((u) => {
+      const n = (u.ops || []).filter((o) => o.app === 'estaciona' && o.uid === colaUid && o.estado === 'pendiente').length;
+      if (n < antes && navigator.onLine) { toast('✓ Se subió lo anotado sin internet'); document.dispatchEvent(new CustomEvent('est-cola-subio')); }
+      antes = n;
+    });
+  }
+  function colaError(m) { const e = new Error(m); e.cola = true; return e; }
   async function rpc(nombre, args) {
+    const C = COLA();
+    if (C && ESCRIBE.has(nombre)) {
+      const r = await C.poner(nombre, args || {}, { etiqueta: ETIQUETA[nombre] || nombre.replace(/_/g, ' ') });
+      if (r.estado === 'hecho') return r.resultado;
+      if (r.estado === 'pendiente') throw colaError('Guardado sin internet ⏳ Se subirá solo.');
+      await C.descartar(r.op_id, true);  // con red y rechazado: igual que antes (el error de siempre, no queda en la bandeja)
+      throw new Error(amable(r.error || { message: r.motivo }));
+    }
+    if (C && LEE.has(nombre)) {
+      let r; try { r = await C.leer('est:' + colaUid + ':' + nombre + ':' + JSON.stringify(args || {}), () => sb.rpc(nombre, args || {})); } catch (e) { throw new Error(amable(e)); }
+      if (r.viejo) {
+        if (r.datos == null) throw new Error('Sin conexión. Revisa tu internet.');
+        if (Date.now() - avisoViejo > 60000) { avisoViejo = Date.now(); toast('📴 Sin conexión · datos de ' + (r.hace || 'antes')); }
+      }
+      return r.datos;
+    }
     const { data, error } = await sb.rpc(nombre, args || {});
     if (error) throw new Error(amable(error));
     return data;
@@ -307,6 +348,7 @@
       cuenta = c || null;
       try { if (c) localStorage.setItem('est:cuenta', JSON.stringify(c)); else localStorage.removeItem('est:cuenta'); } catch (e) { /* nada */ }
       if (c) aplicarColor(c.color);
+      if (c) usarCola(c);  // G199 📴 bandeja sin internet de esta cuenta
       // Núcleo (ayuda.js): cabecera común [campana][FREE/PRO][foto], menú de la cuenta, ayuda y sensación Premium.
       if (c) {
         window.CFX_AYUDA_PEND = Object.assign(window.CFX_AYUDA_PEND || {}, { rpc, app: 'estaciona', admin: !!c.admin, premium: !!c.premium && c.plan_origen !== 'prueba', id: c.id, hasta: c.premium_hasta,
