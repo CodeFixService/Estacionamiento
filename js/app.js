@@ -1384,7 +1384,7 @@
     if (btn) { btn.disabled = true; btn.textContent = 'Actualizando…'; }
     const limpiar = (async () => {
       try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map((r) => r.unregister())); } catch (e) { /* nada */ }
-      try { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'est-fotos').map((k) => caches.delete(k))); } catch (e) { /* nada */ }
+      try { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'est-fotos' && k !== 'est-teselas').map((k) => caches.delete(k))); } catch (e) { /* nada */ }
     })();
     await Promise.race([limpiar, new Promise((ok) => setTimeout(ok, 2500))]);
     location.replace(location.pathname + '?v=' + Date.now() + location.hash);

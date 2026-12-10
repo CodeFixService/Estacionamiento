@@ -2,6 +2,7 @@
 
 (Mapa completo pendiente: G42j.)
 
+- G198 (2.89 · núcleo 4.04): 🗺️ mapa rápido: js/mapa.js cargarMotor() (maplibre + leaflet-maplibre se cargan al abrir un mapa, ya no en index.html) en paralelo con estiloLimpio() (guardado 7 días en localStorage 'est:estilo2:'); config ESTILO = OpenFreeMap liberty, ESTILO_OSCURO = dark; sw.js caché 'est-teselas' (1500) que no borra Actualizar. Prueba: SaaS/pruebas/g198f.js.
 - G189 (2.78 · núcleo 3.92): 🔎 la barra del mapa ES el buscador universal (js/mapa.js: CFX_BUSCAR modo campo sobre #qBuscar, direcciones = fuente) + js/app.js registrarBuscador() en iniciar(): atajos #/mas/…, mis_arriendos → #/r/id, mis_estacionamientos → #/e/id. Prueba: SaaS/pruebas/g189.js estaciona.
 
 ## 🅿️ Reservas (G84)

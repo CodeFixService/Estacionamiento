@@ -6,12 +6,14 @@ window.EST_CONFIG = {
   ADMIN_EMAIL: 'juanjosuecastilloloyola@gmail.com',
   MARCA: 'Estaciona',
   AUTOR: 'CodeFix',
-  VERSION: '2.88',
+  VERSION: '2.89',
   BD: 28, // versión de base que espera la app (supabase/instalar.sql → db_version y version.json → bd)
   // Mapa: Santiago por defecto. OpenFreeMap (vectorial) y OpenStreetMap de respaldo: gratis y sin API key.
   CENTRO: [-33.4489, -70.6693],
   ZOOM: 12,
-  ESTILO: 'https://tiles.openfreemap.org/styles/positron',
+  // G198: colores tipo Google Maps (liberty) y su versión oscura (dark).
+  ESTILO: 'https://tiles.openfreemap.org/styles/liberty',
+  ESTILO_OSCURO: 'https://tiles.openfreemap.org/styles/dark',
   TILES: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   ATRIBUCION: '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'
 };

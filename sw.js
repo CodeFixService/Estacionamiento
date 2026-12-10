@@ -15,7 +15,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
-    .then((ks) => Promise.all(ks.filter((k) => k !== VERSION && k !== 'est-fotos').map((k) => caches.delete(k))))
+    .then((ks) => Promise.all(ks.filter((k) => k !== VERSION && k !== 'est-fotos' && k !== 'est-teselas').map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -36,6 +36,24 @@ self.addEventListener('fetch', (e) => {
         c.keys().then((ks) => { if (ks.length > 300) ks.slice(0, ks.length - 300).forEach((k) => c.delete(k)); });
       }
       return res;
+    }));
+    return;
+  }
+  // G198 🗺️ Teselas, letras e íconos del mapa: primero la copia guardada (abre rápido y ahorra datos), máximo 1500.
+  // Las teselas vectoriales vienen con su fecha en la ruta: lo guardado no queda viejo. El estilo/tilejson: red primero.
+  if (/(^|\.)openfreemap\.org$|^tile\.openstreetmap\.org$/.test(url.hostname)) {
+    const fija = /\.(pbf|png|jpg|webp)$/.test(url.pathname) || /\/fonts\//.test(url.pathname) || /sprite/.test(url.pathname);
+    e.respondWith(caches.open('est-teselas').then(async (c) => {
+      const hit = await c.match(req);
+      if (hit && fija) return hit;
+      try {
+        const res = await fetch(req);
+        if (res.ok) {
+          c.put(req, res.clone());
+          c.keys().then((ks) => { if (ks.length > 1500) ks.slice(0, ks.length - 1500).forEach((k) => c.delete(k)); });
+        }
+        return res;
+      } catch (err) { if (hit) return hit; throw err; }
     }));
     return;
   }

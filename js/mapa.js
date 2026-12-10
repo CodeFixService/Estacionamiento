@@ -7,49 +7,59 @@
   const F = { modalidad: '', max: 0, vehiculo: '', techado: false, acceso24: false, seguridad: false, carga: false, camara: false, porton: false };
   try { Object.assign(F, JSON.parse(localStorage.getItem('est:filtros')) || {}); } catch (e) { /* nada */ }
 
-  /* ---------- Estilo del mapa: blanco, calles negras, sin relieve ni áreas de color ----------
-     Mapa vectorial de OpenFreeMap (gratis, sin API key). Si falla, usa OpenStreetMap en gris. */
-  let estiloBase = null;
+  /* ---------- Estilo del mapa (G198 · Estaciona #1): colores tipo Google Maps, gratis y sin API key ----------
+     OpenFreeMap "liberty" (claro) / "dark" (oscuro). Rápido: el motor del mapa (maplibre, 800 KB) se carga
+     recién al abrir un mapa y en paralelo con el estilo; el estilo ya limpio queda guardado en el teléfono
+     (abre al tiro la próxima vez) y el service worker guarda las teselas. Si falla, OpenStreetMap. */
+  const estilos = {};
   const minis = [];
+  const CLAVE_ESTILO = 'est:estilo2:';
+  function limpiarEstilo(base) {
+    // Fuera lo pesado que no aporta para estacionar: relieve, imágenes satelitales y edificios 3D.
+    const st = JSON.parse(JSON.stringify(base));
+    st.layers = (st.layers || []).filter((l) => !['hillshade', 'raster', 'fill-extrusion', 'heatmap'].includes(l.type));
+    const usadas = new Set(st.layers.map((l) => l.source).filter(Boolean));
+    Object.keys(st.sources || {}).forEach((k) => { if (!usadas.has(k)) delete st.sources[k]; });
+    return st;
+  }
   function estiloLimpio() {
-    if (!estiloBase) estiloBase = fetch(cfg.ESTILO).then((r) => { if (!r.ok) throw new Error('estilo'); return r.json(); });
-    return estiloBase.then((base) => {
-      const st = JSON.parse(JSON.stringify(base)), os = g.U.oscuro();
-      const fondo = os ? '#0b0f19' : '#ffffff', calle = os ? '#e5e7eb' : '#111111', tunel = os ? '#4b5563' : '#9ca3af',
-        agua = os ? '#172233' : '#e6edf3', texto = os ? '#e5e7eb' : '#1f2937';
-      const fuera = ['landuse', 'landcover', 'park', 'building', 'aeroway', 'boundary', 'mountain_peak', 'aerodrome_label', 'poi', 'housenumber'];
-      st.layers = st.layers.filter((l) => {
-        const sl = l['source-layer'] || '';
-        if (l.type === 'background') { l.paint = { 'background-color': fondo }; return true; }
-        if (['hillshade', 'raster', 'fill-extrusion', 'heatmap'].includes(l.type) || fuera.includes(sl)) return false;
-        if (sl === 'water') { if (l.type !== 'fill') return false; l.paint = { 'fill-color': agua }; return true; }
-        if (sl === 'waterway') { l.paint = Object.assign({}, l.paint, { 'line-color': agua }); return true; }
-        if (sl === 'transportation') {
-          if (l.type !== 'line' || /rail|transit|ferry|aerialway|cablecar/.test(l.id)) return false;
-          l.paint = Object.assign({}, l.paint, { 'line-color': /tunnel/.test(l.id) ? tunel : calle, 'line-opacity': 1 });
-          return true;
-        }
-        if (l.type === 'symbol') {
-          l.paint = Object.assign({}, l.paint, { 'text-color': texto, 'text-halo-color': fondo, 'text-halo-width': 1.4 });
-          return true;
-        }
-        return false;
-      });
+    const os = g.U.oscuro(), url = os ? (cfg.ESTILO_OSCURO || cfg.ESTILO) : cfg.ESTILO, k = CLAVE_ESTILO + url;
+    if (estilos[k]) return estilos[k];
+    let guardado = null;
+    try { guardado = JSON.parse(localStorage.getItem(k)); } catch (e) { /* nada */ }
+    const red = fetch(url).then((r) => { if (!r.ok) throw new Error('estilo'); return r.json(); }).then((base) => {
+      const st = limpiarEstilo(base);
+      try { localStorage.setItem(k, JSON.stringify({ t: Date.now(), st })); } catch (e) { /* sin espacio: igual funciona */ }
       return st;
     });
+    // Guardado de menos de 7 días: se usa al tiro y se pone al día por detrás (sin trabajo repetido).
+    if (guardado && guardado.st && Date.now() - guardado.t < 7 * 864e5) { red.catch(() => {}); estilos[k] = Promise.resolve(guardado.st); }
+    else estilos[k] = red.catch((e) => { delete estilos[k]; if (guardado && guardado.st) return guardado.st; throw e; });
+    return estilos[k];
+  }
+  // El motor vectorial se pide una sola vez, recién cuando hace falta (la app abre antes).
+  let motor = null;
+  function cargarMotor() {
+    if (g.maplibregl && L.maplibreGL) return Promise.resolve(true);
+    if (!motor) {
+      const pon = (src) => new Promise((ok, mal) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = mal; document.head.appendChild(s); });
+      motor = pon('vendor/maplibre-gl.js').then(() => pon('vendor/leaflet-maplibre-gl.js')).then(() => !!(g.maplibregl && L.maplibreGL))
+        .catch(() => { motor = null; return false; });
+    }
+    return motor;
   }
   function raster(m) {
     return L.tileLayer(cfg.TILES, { maxZoom: 19, className: 'tiles-gris' + (g.U.oscuro() ? ' tiles-oscuro' : '') }).addTo(m);
   }
-  // Intenta el mapa vectorial limpio; si no dibuja nada en 8 s (o falla), usa OpenStreetMap en gris.
+  // Intenta el mapa vectorial; si no dibuja nada en 6 s (o falla), usa OpenStreetMap en gris.
   function teselas(m) {
     const ref = { capa: null };
     const respaldo = () => { if (ref.capa === 'raster' || !m.getContainer().isConnected) return; if (ref.capa) { try { m.removeLayer(ref.capa); } catch (e) { /* nada */ } } ref.capa = 'raster'; ref.raster = raster(m); };
-    if (!g.maplibregl || !L.maplibreGL) { respaldo(); return ref; }
-    const reloj = setTimeout(respaldo, 8000);
-    estiloLimpio().then((st) => {
+    const reloj = setTimeout(respaldo, 6000);
+    Promise.all([cargarMotor(), estiloLimpio()]).then(([hay, st]) => {
+      if (!hay) { clearTimeout(reloj); respaldo(); return; }
       if (ref.capa === 'raster' || !m.getContainer().isConnected) return;
-      ref.capa = L.maplibreGL({ style: st, interactive: false }).addTo(m);
+      ref.capa = L.maplibreGL({ style: st, interactive: false, fadeDuration: 0, refreshExpiredTiles: false, attributionControl: false }).addTo(m);
       const gl = ref.capa.getMaplibreMap();
       gl.on('error', (e) => { if (e && e.error && /Failed to fetch|NetworkError|Load failed/i.test(String(e.error.message))) { clearTimeout(reloj); respaldo(); } });
       gl.once('idle', () => { clearTimeout(reloj); if (!gl.queryRenderedFeatures().length) respaldo(); });
