@@ -673,6 +673,8 @@
         !adm && { k: 'acceso', ico: '🔑', t: 'Control de acceso', d: 'Valida el pase QR de cada reserva', grupo: g, abrir: en(vAcceso) },
         !adm && { k: 'descuentos', ico: '🏷️', t: 'Descuento por estadía larga', grupo: g, abrir: en(vDescuentos) },
         !adm && { k: 'ganancias', ico: '💰', t: 'Ganancias y ocupación', grupo: g, abrir: en(vGanancias) },
+        // G198 #20 💵 Caja universal del núcleo (módulo 'cierre_caja'): abrir con el efectivo, cerrar contando; lo cobrado en efectivo se anota al cerrar.
+        !adm && { k: 'caja', ico: '💵', t: 'Caja: abrir y cerrar', d: 'Cuadra el efectivo que cobras a mano', grupo: g, abrir: en((T) => window.CFX_CIERRE ? CFX_CIERRE.montar(T, { rpc: (f, x) => Api.rpc(f, x) }) : null) },
         !adm && window.CodeFixVitrina && CodeFixVitrina.redes && { k: 'misredes', ico: '📱', t: 'Mis redes', d: 'Instagram, TikTok… con ícono en tus avisos', grupo: g, abrir: en((T) => CodeFixVitrina.redes.editor(T, { rpc: (f, x) => Api.rpc(f, x) })) },  // G141 a (núcleo)
         !adm && { k: 'estudio', ico: '🎬', t: 'Estudio de contenido', d: 'Ideas para tus redes listas para copiar', grupo: g, abrir: en((T) => window.CFX_ESTUDIO ? CFX_ESTUDIO.montar(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k) }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },  // G112 d (núcleo)
         !adm && { k: 'recurrentes', ico: '🔁', t: 'Arriendos recurrentes', d: 'Arriendo mensual: se avisa y se cobra solo', grupo: g, abrir: en((T) => window.CFX_RECURRENTE ? CFX_RECURRENTE.montar(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k) }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },  // G162 (núcleo)
