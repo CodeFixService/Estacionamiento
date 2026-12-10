@@ -897,7 +897,7 @@ insert into public.config (clave, valor) values
   ('dias_devolucion', '3'),          -- días que tiene el dueño para devolver un pago antes de avisar al administrador
   ('dias_anual', '365')              -- días de Premium que entrega el pago anual (el mensual usa la duración del plan)
 on conflict (clave) do nothing;
-insert into public.config (clave, valor) values ('version_bd', '90') on conflict (clave) do update set valor = excluded.valor;
+insert into public.config (clave, valor) values ('version_bd', '91') on conflict (clave) do update set valor = excluded.valor;
 alter table public.config enable row level security;
 
 create table if not exists public.textos (clave text primary key, valor text not null default '');
@@ -10661,11 +10661,19 @@ select 'Estaciona v4 instalada ✅' as resultado;
 create or replace function public.cfx_negocio_nombre_app(n uuid) returns text
 language sql stable security definer set search_path = '' as $$ select nullif(trim(nombre), '') from public.perfiles where id = n $$;
 revoke all on function public.cfx_negocio_nombre_app(uuid) from public, anon, authenticated;
+-- G199 📣 Promos del negocio (núcleo anuncios.sql): los "clientes" de un dueño = quienes le arrendaron (aceptado o finalizado). Sin uno mismo.
+create or replace function public.cfx_promo_negocios_app(u uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select jsonb_agg(jsonb_build_object('n', x.dueno, 'nombre', coalesce(nullif(trim(p.nombre), ''), 'Tu estacionamiento')))
+    from (select distinct a.dueno from public.arriendos a where a.arrendatario = u and a.dueno <> u and a.estado in ('aceptado', 'finalizado')) x
+    join public.perfiles p on p.id = x.dueno), '[]')
+$$;
+revoke all on function public.cfx_promo_negocios_app(uuid) from public, anon, authenticated;
 
 -- ---------- G195 🧩 MÓDULOS COMERCIALES: las fichas de Estaciona en el registro del núcleo (CM → Control → 🧩 Módulos) ----------
 -- Se registran 1 vez (insert … on conflict do nothing: lo que Josué edite en el CM nunca se pisa). Orden = el de la lista.
 -- ⭐ Premium de fábrica: 📊 ganancias · 📅 calendario. Módulo nuevo: agregarlo al final de la lista (llega APAGADO, de pago, con el precio general).
-do $$ begin perform public.cfx_modulos_fichas(array['destacar', 'acceso', 'descuentos', 'ganancias', 'tarifas', 'frecuentes', 'calendario', 'avisame', 'estudio', 'suscripciones', 'cierre_caja'], array['ganancias', 'calendario']); end $$;  -- G198 #20: + 💵 caja (lo cobrado en efectivo se anota al cerrar)
+do $$ begin perform public.cfx_modulos_fichas(array['destacar', 'acceso', 'descuentos', 'ganancias', 'tarifas', 'frecuentes', 'calendario', 'avisame', 'estudio', 'suscripciones', 'cierre_caja', 'promos'], array['ganancias', 'calendario']); end $$;  -- G198 #20: + 💵 caja (lo cobrado en efectivo se anota al cerrar)  -- G199: + 📣 promos (llega APAGADO)
 create or replace function public.cfx_modulos_app() returns text[]  -- compatibilidad: lee el registro
 language sql stable security definer set search_path = '' as $$ select coalesce(array_agg(clave order by orden, clave), '{}') from public.cfx_modulos_registro $$;
 revoke all on function public.cfx_modulos_app() from public, anon, authenticated;

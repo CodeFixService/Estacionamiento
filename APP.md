@@ -47,3 +47,6 @@
 
 ## 🧩 G195 (núcleo 4.00) módulos = derechos de uso
 Fichas en cfx_modulos_registro (bloque G195 al final de instalar.sql: cfx_modulos_fichas(lista, premium) + cfx_modulos_app lee el registro). Módulo nuevo → agregarlo a esa lista (llega APAGADO al precio general). Acceso SOLO con cfx_modulo_de. Precios/ofertas/cupones/regalos: CM → Control → 🧩 Módulos. ⭐ Premium de fábrica: ganancias, calendario (10 fichas).
+
+## 📣 G199 a (2.90 · bd 91, núcleo 4.02)
+- 🧩 módulo 'promos' (núcleo anuncios.sql + CFX_ANUNCIOS.promos de ayuda.js): gancho `cfx_promo_negocios_app(u)` = dueños a quienes u les arrendó (aceptado o finalizado, sin uno mismo). Ficha al final de la lista G195 (llega APAGADA; con la venta apagada, Premium). Más → 📣 Promo destacada (k 'promoapp'). La tarjeta la ven quienes le arrendaron al abrir la app. Prueba SaaS/pruebas/g199a.js.
