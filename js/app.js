@@ -1168,6 +1168,25 @@
         : 'Premium de por vida</h1><p style="opacity:.85">Tienes todas las funciones Premium para siempre. ¡Gracias!</p></div>') + incluye;
       return;
     }
+    // G198 ⭐ Mi plan universal (núcleo premium.js → CFX_PLAN): tu plan + uso · Gratis y Premium lado a lado · abajo 🧩 Módulos. Igual en las 6 apps.
+    if (window.CFX_PLAN) {
+      const ex = document.createElement('div');
+      ex.innerHTML = '<div class="sec-tit">¿Tienes una key?</div><div class="row"><input id="prKey" placeholder="EST-XXXX-XXXX" autocapitalize="characters" class="grow" aria-label="Key"><button class="btn" id="prCanje">' + ico('key') + ' Activar</button></div>';
+      ex.querySelector('#prCanje').onclick = async () => {
+        if (!Api.logueado()) return pedirLogin();
+        try { Api.guardar(await Api.rpc('canjear_key', { p_key: ex.querySelector('#prKey').value })); toast('¡Premium activado! ⭐'); vPremium(T); } catch (e) { toast(e.message); }
+      };
+      const lim = (x) => x >= 500 ? null : x, u = (a && a.uso) || {}, lm = a && a.premium ? pr : gr;
+      CFX_PLAN.pintar(T, { rpc: Api.logueado() ? (f, x) => Api.rpc(f, x) : null, plan: a && a.premium ? (a.plan_origen === 'prueba' ? 'prueba' : 'premium') : 'free', hasta: a && a.premium ? a.premium_hasta : null,
+        nombre: (pl.premium || {}).nombre || 'Premium', pagar: () => { if (!Api.logueado()) return pedirLogin('Crea tu cuenta para comprar Premium'); CFX_PAGOS.abrir({ rpc: (f, x) => Api.rpc(f, x), alPagar: () => { Api.empujar(); vPremium(T); } }); },
+        uso: a ? [{ t: 'Estacionamientos publicados', n: u.publicados || 0, de: lim(lm.publicar) }, { t: 'Arriendos activos', n: u.arrendando || 0, de: lim(lm.arrendar) }] : [],
+        free: { nombre: (pl.gratis || {}).nombre || 'Gratis', descripcion: (pl.gratis || {}).descripcion, beneficios: ((pl.gratis || {}).beneficios || []).length ? pl.gratis.beneficios : ['Buscar y arrendar estacionamientos', 'Publicar ' + v(gr.publicar) + ' estacionamiento(s)', v(gr.arrendar) + ' arriendo(s) activo(s) a la vez', v(gr.fotos) + ' foto(s) por estacionamiento'] },
+        premium: { nombre: (pl.premium || {}).nombre || 'Premium', descripcion: Api.texto('premium_texto', ''), beneficios: (pl.premium || {}).beneficios || [], mensual: pz.mensual || 0, anual: pz.anual || 0 },
+        comparar: filas.map((f) => [f[0], v(gr[f[1]]), v(pr[f[1]])]), extra: ex, pie: Api.texto('pago_instrucciones', ''),
+        modulos: Api.logueado() && !!window.CFX_MODULOS_TIENDA && { alCambiar: () => setTimeout(() => location.reload(), 1500) } });
+      U.ponerIconos(T);
+      return;
+    }
     T.innerHTML = (modo === 'activo' ? heroIni + 'Ya eres Premium ✓</h1><p style="opacity:.85">Vence el ' + fecha(a.premium_hasta) + ' (' + diasRest + ' días). Te avisaremos antes de que venza.</p>' +
         '<button class="btn sec" id="prRenovar">🔄 Renovar por adelantado</button></div><div id="prVenta" hidden style="margin-top:12px">' : '') +
       heroIni + esc(Api.texto('premium_titulo', 'Estaciona Premium')) + '</h1>' +
