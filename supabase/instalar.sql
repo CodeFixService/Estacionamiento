@@ -11328,7 +11328,31 @@ revoke all on function public.cfx_promo_negocios_app(uuid) from public, anon, au
 -- ---------- G195 🧩 MÓDULOS COMERCIALES: las fichas de Estaciona en el registro del núcleo (CM → Control → 🧩 Módulos) ----------
 -- Se registran 1 vez (insert … on conflict do nothing: lo que Josué edite en el CM nunca se pisa). Orden = el de la lista.
 -- ⭐ Premium de fábrica: 📊 ganancias · 📅 calendario. Módulo nuevo: agregarlo al final de la lista (llega APAGADO, de pago, con el precio general).
-do $$ begin perform public.cfx_modulos_fichas(array['destacar', 'acceso', 'descuentos', 'ganancias', 'tarifas', 'frecuentes', 'calendario', 'avisame', 'estudio', 'suscripciones', 'cierre_caja', 'promos'], array['ganancias', 'calendario']); end $$;  -- G198 #20: + 💵 caja (lo cobrado en efectivo se anota al cerrar)  -- G199: + 📣 promos (llega APAGADO)
+-- G205 b 🧮 Link para el contador (núcleo contador.sql · módulo 'contador'): gancho con los arriendos aceptados o terminados de sus lugares (sin nombres ni patentes).
+create or replace function public.cfx_contador_app(p_negocio uuid, p_mes date) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare d timestamp := date_trunc('month', p_mes)::timestamp; h timestamp := date_trunc('month', p_mes)::timestamp + interval '1 month';
+begin
+  if p_negocio is null or p_mes is null then return jsonb_build_object('error', 'Link no válido'); end if;
+  return (with r (fecha, tipo, categoria, descripcion, medio, monto) as (
+    select a.inicio at time zone 'America/Santiago', 'ingreso', case a.modalidad when 'hora' then 'Arriendo por hora' when 'dia' then 'Arriendo por día' else 'Arriendo mensual' end,
+      left(e.titulo, 80), case when a.pago_estado in ('pagado', 'aplicado', 'saldo') then 'en la app' else 'a mano' end, a.total::bigint
+    from public.arriendos a join public.estacionamientos e on e.id = a.estacionamiento
+    where a.dueno = p_negocio and a.estado in ('aceptado', 'finalizado') and a.inicio is not null
+  ),
+  m as (select * from r where r.fecha >= d and r.fecha < h)
+  select jsonb_build_object('negocio', (select coalesce(nullif(p.nombre, ''), 'Mis estacionamientos') from public.perfiles p where p.id = p_negocio),
+    'caja', coalesce((select jsonb_agg(jsonb_build_object('tipo', q.tipo, 'categoria', q.categoria, 'total', q.total, 'n', q.n) order by q.tipo desc, q.total desc)
+      from (select m.tipo, m.categoria, sum(m.monto)::bigint total, count(*) n from m group by 1, 2) q), '[]'),
+    'cobros', coalesce((select jsonb_agg(jsonb_build_object('t', 'Cobrado · ' || q.medio, 'v', q.v) order by q.v desc)
+      from (select coalesce(nullif(m.medio, ''), 'otro') medio, sum(m.monto)::bigint v from m where m.tipo = 'ingreso' group by 1) q), '[]') || jsonb_build_array(
+      jsonb_build_object('t', 'Pagos por revisar', 'v', (select coalesce(sum(a.total), 0)::bigint from public.arriendos a where a.dueno = p_negocio and a.pago_estado in ('pendiente', 'en_revision') and a.inicio at time zone 'America/Santiago' >= d and a.inicio at time zone 'America/Santiago' < h)),
+      jsonb_build_object('t', 'Por devolver', 'v', (select coalesce(sum(coalesce(a.devolver_monto, a.total)), 0)::bigint from public.arriendos a where a.dueno = p_negocio and a.pago_estado = 'devolver' and a.inicio at time zone 'America/Santiago' >= d and a.inicio at time zone 'America/Santiago' < h))),
+    'filas', coalesce((select jsonb_agg(jsonb_build_object('fecha', to_char(f.fecha, 'YYYY-MM-DD'), 'tipo', f.tipo, 'categoria', f.categoria, 'descripcion', coalesce(f.descripcion, ''), 'medio', coalesce(f.medio, ''), 'monto', f.monto) order by f.fecha)
+      from (select * from m order by m.fecha limit 3000) f), '[]')));
+end $$;
+revoke all on function public.cfx_contador_app(uuid, date) from public, anon, authenticated;
+do $$ begin perform public.cfx_modulos_fichas(array['destacar', 'acceso', 'descuentos', 'ganancias', 'tarifas', 'frecuentes', 'calendario', 'avisame', 'estudio', 'suscripciones', 'cierre_caja', 'promos', 'contador'], array['ganancias', 'calendario']); end $$;  -- G198 #20: + 💵 caja (lo cobrado en efectivo se anota al cerrar)  -- G199: + 📣 promos (llega APAGADO) · G205 b: + 🧮 contador (llega APAGADO)
 create or replace function public.cfx_modulos_app() returns text[]  -- compatibilidad: lee el registro
 language sql stable security definer set search_path = '' as $$ select coalesce(array_agg(clave order by orden, clave), '{}') from public.cfx_modulos_registro $$;
 revoke all on function public.cfx_modulos_app() from public, anon, authenticated;
