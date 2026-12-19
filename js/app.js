@@ -668,7 +668,7 @@
       MENU_MAS = window.CFX_MENU.montar($('menuMas'), [
         !adm && { k: 'estacionamientos', ico: '🚗', t: 'Mis estacionamientos', grupo: g, abrir: en(vPublicados) },
         !adm && { k: 'links', ico: '💳', t: 'Links de pago', grupo: g, abrir: en(vLinks) },
-        !adm && { k: 'favoritos', ico: '❤️', t: 'Favoritos', grupo: g, abrir: en(vFavoritos) },
+        !adm && { k: 'favoritos', ico: '❤️', t: 'Favoritos', grupo: 'Tus autos', abrir: en(vFavoritos) },
         !adm && { k: 'estadisticas', ico: '📊', t: 'Estadísticas', grupo: g, abrir: en(vEstadisticas) },
         !adm && { k: 'modulos', ico: '🧩', t: 'Módulos', d: 'Destacado, acceso QR, tarifas, lista de espera…', grupo: g, abrir: en(vModulos) },
         !adm && { k: 'acceso', ico: '🔑', t: 'Control de acceso', d: 'Valida el pase QR de cada reserva', grupo: g, abrir: en(vAcceso) },
@@ -688,7 +688,7 @@
         !adm && { k: 'patentes', ico: '🔢', t: 'Mis patentes', d: 'Los autos con los que reservas', grupo: 'Tus autos', abrir: en(vPatentes) },
         !adm && { k: 'premium', ico: '⭐', t: 'Mi plan', dato: Api.cuenta.premium ? (Api.cuenta.plan_origen === 'prueba' ? 'Prueba' : 'Premium') : 'Free', grupo: 'Tu plan', abrir: en(vPremium) },
         { k: 'cuenta', ico: 'cuenta', t: 'Mi cuenta', d: 'QR, alerta de zona, respaldo y versión', grupo: 'Configuración', abrir: en(vCuenta) }
-      ]);
+      ], { categorias: true, nombres: { negocio: g } });  // G207 🗂️ categorías universales (núcleo CFX_CATEGORIAS)
     }
     if (sub) setTimeout(() => (sub === 'perfil' ? MENU_MAS.abrir('yo') : MENU_MAS.abrir(sub === 'plan' ? 'premium' : sub)), 0);
   }

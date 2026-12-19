@@ -50,3 +50,6 @@ Fichas en cfx_modulos_registro (bloque G195 al final de instalar.sql: cfx_modulo
 
 ## 📣 G199 a (2.90 · bd 91, núcleo 4.02)
 - 🧩 módulo 'promos' (núcleo anuncios.sql + CFX_ANUNCIOS.promos de ayuda.js): gancho `cfx_promo_negocios_app(u)` = dueños a quienes u les arrendó (aceptado o finalizado, sin uno mismo). Ficha al final de la lista G195 (llega APAGADA; con la venta apagada, Premium). Más → 📣 Promo destacada (k 'promoapp'). La tarjeta la ven quienes le arrendaron al abrir la app. Prueba SaaS/pruebas/g199a.js.
+
+## 🗂️ G207 (2.98 · bd 97, núcleo 4.08)
+- Más agrupado por categoría (js/app.js: CFX_MENU.montar(…, { categorias: true, nombres: { negocio: g } })). ❤️ Favoritos pasa a "Tus autos" (es del que arrienda). Prueba: SaaS/pruebas/g207.js.
