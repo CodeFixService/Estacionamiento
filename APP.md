@@ -59,3 +59,6 @@ Fichas en cfx_modulos_registro (bloque G195 al final de instalar.sql: cfx_modulo
 
 ## 🗂️ G207 (2.98 · bd 97, núcleo 4.08)
 - Más agrupado por categoría (js/app.js: CFX_MENU.montar(…, { categorias: true, nombres: { negocio: g } })). ❤️ Favoritos pasa a "Tus autos" (es del que arrienda). Prueba: SaaS/pruebas/g207.js.
+
+## ⛓️ G209 dominio + módulos universales (2.101 · bd 100, núcleo 4.11)
+- Módulos núcleo (APAGADOS): 📋 ficha por patente · 📅 arriendos mensuales (sin página pública; link ?arriendo= abre ver/firmar). Sin encargos, garantías, tallas ni ofertas (tablas existen, sin ficha). Detalle: SaaS/CADENA.md. Prueba: SaaS/pruebas/g209p1…p6.
