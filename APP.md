@@ -51,6 +51,9 @@ Fichas en cfx_modulos_registro (bloque G195 al final de instalar.sql: cfx_modulo
 ## 📣 G199 a (2.90 · bd 91, núcleo 4.02)
 - 🧩 módulo 'promos' (núcleo anuncios.sql + CFX_ANUNCIOS.promos de ayuda.js): gancho `cfx_promo_negocios_app(u)` = dueños a quienes u les arrendó (aceptado o finalizado, sin uno mismo). Ficha al final de la lista G195 (llega APAGADA; con la venta apagada, Premium). Más → 📣 Promo destacada (k 'promoapp'). La tarjeta la ven quienes le arrendaron al abrir la app. Prueba SaaS/pruebas/g199a.js.
 
+## 🧠 G209 (2.100 · bd 99, núcleo 4.10)
+- 🧠 Asistente IA (núcleo ia.js, módulo 'ia' APAGADO): busca en tus datos, responde preguntas (¿cuánto vendí?, ¿quién me debe?), ☀️ Tu día con consejos del Análisis nocturno y conversa con contexto. Pruebas: SaaS/pruebas/g209a…e.js.
+
 ## 🧠 G208 (2.99 · bd 98, núcleo 4.09)
 - Módulo 🧠 Asistente IA (núcleo js/ia.js; ficha 'ia' APAGADA). Con el módulo prendido sale solo en el Más (Inteligencia) y en el buscador; 📸 lee patentes. Prueba: SaaS/pruebas/g208.js.
 
