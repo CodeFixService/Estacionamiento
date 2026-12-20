@@ -1,6 +1,6 @@
 {
-  "version": "2.101",
-  "bd": 100,
+  "version": "2.102",
+  "bd": 101,
   "funcion": "1.4",
-  "notas": "🌐 Tu dominio propio se conecta solo. Módulos nuevos: 📋 Ficha por patente y 📅 Arriendos mensuales. Toca Actualizar base."
+  "notas": "🚀 Novedades: cuando llegue un módulo nuevo lo verás en un aviso dentro de la app (máx. 3 veces, con «No mostrar más»). Lo que ya usas sigue igual. Toca Actualizar base."
 }
