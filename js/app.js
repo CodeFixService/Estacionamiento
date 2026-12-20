@@ -316,8 +316,10 @@
       '<div class="row" style="margin-top:10px"><button class="btn sec grow" id="rChat">' + ico('chat') + ' Chat</button>' +
       (x.whatsapp ? '<a class="btn sec grow" target="_blank" rel="noopener" href="https://wa.me/' + esc(x.whatsapp.replace(/\D/g, '')) + '">📲 WhatsApp</a>' : '') + '</div></div>' +
       (!dueno && ['por_pagar', 'en_revision', 'aceptado'].includes(x.estado) ? '<p class="small muted">' + esc(Api.texto('reserva_politica', '')) + '</p>' : '') +
-      (acc.length ? '<div class="row">' + acc.join('') + '</div>' : '');
+      (acc.length ? '<div class="row">' + acc.join('') + '</div>' : '') +
+      (dueno && g84 && x.patente ? '<div id="rFicha"></div>' : '');  // G209 d 📋 ficha técnica del auto (núcleo; sin el módulo queda vacío)
     U.ponerIconos(V);
+    if ($('rFicha') && window.CFX_FICHA) CFX_FICHA.boton($('rFicha'), { rpc: (f, a) => Api.rpc(f, a), ref_tipo: 'patente', ref_id: String(x.patente).toUpperCase().replace(/[^A-Z0-9]/g, ''), titulo: x.patente });
     if ($('rImg')) U.urlPrivada(x.comprobante).then((u) => { $('rImg').src = u; $('rImg').onclick = () => window.open(u, '_blank'); });
     const recargar = () => { Api.empujar(); contadores(); vReserva(id); };
     const hacer = async (fn, msg) => { try { await fn(); if (msg) toast(msg); recargar(); } catch (er) { fallo(er); } };
@@ -677,6 +679,8 @@
         // G198 #20 💵 Caja universal del núcleo (módulo 'cierre_caja'): abrir con el efectivo, cerrar contando; lo cobrado en efectivo se anota al cerrar.
         !adm && { k: 'caja', ico: '💵', t: 'Caja: abrir y cerrar', d: 'Cuadra el efectivo que cobras a mano', grupo: g, abrir: en((T) => window.CFX_CIERRE ? CFX_CIERRE.montar(T, { rpc: (f, x) => Api.rpc(f, x) }) : null) },
         !adm && { k: 'contador', ico: '🧮', t: 'Link para el contador', d: 'Arriendos y cobros del mes, solo lectura', grupo: g, abrir: en((T) => window.CFX_CONTADOR ? CFX_CONTADOR.panel(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k) }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },  // G205 b (núcleo)
+        // G209 d 📋 Ficha técnica (núcleo CFX_FICHA · módulo 'ficha'): datos de cada auto (patente, modelo, color…); se llena desde el arriendo.
+        !adm && { k: 'ficha', ico: '📋', t: 'Ficha técnica', d: 'Datos de cada auto: modelo, color, año…', grupo: g, abrir: en((T) => window.CFX_FICHA ? CFX_FICHA.panel(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k), plantilla: 'auto' }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },
         !adm && window.CodeFixVitrina && CodeFixVitrina.redes && { k: 'misredes', ico: '📱', t: 'Mis redes', d: 'Instagram, TikTok… con ícono en tus avisos', grupo: g, abrir: en((T) => CodeFixVitrina.redes.editor(T, { rpc: (f, x) => Api.rpc(f, x) })) },  // G141 a (núcleo)
         !adm && { k: 'estudio', ico: '🎬', t: 'Estudio de contenido', d: 'Ideas para tus redes listas para copiar', grupo: g, abrir: en((T) => window.CFX_ESTUDIO ? CFX_ESTUDIO.montar(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k) }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },  // G112 d (núcleo)
         !adm && { k: 'promoapp', ico: '📣', t: 'Promo destacada', d: 'Tu oferta al abrir la app de quienes te arriendan', grupo: g, abrir: en((T) => window.CFX_ANUNCIOS && CFX_ANUNCIOS.promos ? CFX_ANUNCIOS.promos(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k) }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },  // G199 (núcleo)
