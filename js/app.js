@@ -681,6 +681,10 @@
         !adm && { k: 'contador', ico: '🧮', t: 'Link para el contador', d: 'Arriendos y cobros del mes, solo lectura', grupo: g, abrir: en((T) => window.CFX_CONTADOR ? CFX_CONTADOR.panel(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k) }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },  // G205 b (núcleo)
         // G209 d 📋 Ficha técnica (núcleo CFX_FICHA · módulo 'ficha'): datos de cada auto (patente, modelo, color…); se llena desde el arriendo.
         !adm && { k: 'ficha', ico: '📋', t: 'Ficha técnica', d: 'Datos de cada auto: modelo, color, año…', grupo: g, abrir: en((T) => window.CFX_FICHA ? CFX_FICHA.panel(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k), plantilla: 'auto' }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },
+        // G209 e 📅 Arriendos mensuales (núcleo CFX_ARRIENDOS · módulo 'arriendos'): calendario sin choques, depósito, contrato firmado con el dedo, fotos y recargo.
+        // Sin página pública (los datos de las personas no se publican): el cliente recibe su link (?arriendo=…) para ver y firmar.
+        !adm && { k: 'arriendos', ico: '📅', t: 'Arriendos mensuales', d: 'Contrato firmado, depósito y aviso de atraso', grupo: g, abrir: en((T) => window.CFX_ARRIENDOS ? CFX_ARRIENDOS.panel(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k), unidad: 'mes',
+          link: (tk) => location.origin + location.pathname + '?arriendo=' + tk }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },
         !adm && window.CodeFixVitrina && CodeFixVitrina.redes && { k: 'misredes', ico: '📱', t: 'Mis redes', d: 'Instagram, TikTok… con ícono en tus avisos', grupo: g, abrir: en((T) => CodeFixVitrina.redes.editor(T, { rpc: (f, x) => Api.rpc(f, x) })) },  // G141 a (núcleo)
         !adm && { k: 'estudio', ico: '🎬', t: 'Estudio de contenido', d: 'Ideas para tus redes listas para copiar', grupo: g, abrir: en((T) => window.CFX_ESTUDIO ? CFX_ESTUDIO.montar(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k) }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },  // G112 d (núcleo)
         !adm && { k: 'promoapp', ico: '📣', t: 'Promo destacada', d: 'Tu oferta al abrir la app de quienes te arriendan', grupo: g, abrir: en((T) => window.CFX_ANUNCIOS && CFX_ANUNCIOS.promos ? CFX_ANUNCIOS.promos(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k) }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },  // G199 (núcleo)
@@ -1381,6 +1385,8 @@
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instalar = e; });
   document.addEventListener('cuenta', cabecera);
   window.addEventListener('hashchange', router);
+  // G209 e 📅 Link de un arriendo (?arriendo=…): el cliente ve su arriendo y firma el contrato (núcleo CFX_ARRIENDOS), con o sin cuenta.
+  if (/[?&]arriendo=[0-9a-f]{32}/.test(location.search)) addEventListener('load', () => { if (!window.CFX_ARRIENDOS) return; const c = modal('<div data-arr></div>'); CFX_ARRIENDOS.publico(c.querySelector('[data-arr]'), { rpc: (f, x) => Api.rpc(f, x) }); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) contadores(); });
 
   // Actualizaciones: compara version.json con la versión instalada y muestra "Hay una versión nueva → Actualizar ahora".
