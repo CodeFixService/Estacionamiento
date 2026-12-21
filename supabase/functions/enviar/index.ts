@@ -33,7 +33,7 @@ async function reintentarPush(s: Rpc, preparar: () => Promise<boolean>) {
   return n;
 }
 
-const VERSION = '1.4';
+const VERSION = '1.5';
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -162,6 +162,22 @@ async function limpiar(db: SupabaseClient, req: Request) {
   return { ok: true, borrados };
 }
 
+// G211 · 🔒 Quién gatilla el POST sin acción (push, cola, limpieza): el cron de la base (manda { cron: cfx_cron_clave() }), la clave de servicio
+// o, con `sesion`, alguien con sesión iniciada (las apps "empujan" el push al tiro). Base vieja sin cfx_cron_clave: pasa como antes.
+// deno-lint-ignore no-explicit-any
+async function llamadaInterna(s: any, req: Request, body: { cron?: unknown } | null, sesion = false): Promise<boolean> {
+  const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  const srv = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+  if (srv && jwt === srv) return true;
+  const { data: k, error } = await s.rpc('cfx_cron_clave');
+  if (error) return error.code === 'PGRST202' || error.code === '42883';
+  if (typeof k === 'string' && k !== '' && String(body?.cron || '') === k) return true;
+  if (!sesion || !jwt) return false;
+  const { data } = await s.auth.getUser(jwt);
+  return !!data?.user;
+}
+const NO_AUTORIZADO = { ok: false, error: 'No autorizado: solo el cron de la base, el administrador o una sesión iniciada' };
+
 if (Deno.env.get('SUPABASE_URL')) {
   Deno.serve(async (req) => {
     if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -182,6 +198,9 @@ if (Deno.env.get('SUPABASE_URL')) {
         case 'limpiar':
           return json(await limpiar(db, req));
         default: {
+          // G211 🔒 Push: cron, servicio o sesión iniciada (la app empuja al tiro). Borrar archivos: solo cron o servicio.
+          const cron = await llamadaInterna(db, req, body);
+          if (!cron && !(await llamadaInterna(db, req, body, true))) return json(NO_AUTORIZADO, 401);
           const reenviados = await reintentarPush(db, async () => {
             const { data: aj } = await db.from('ajustes').select('clave, valor').in('clave', ['vapid_public', 'vapid_private']);
             const k = Object.fromEntries((aj || []).map((r: { clave: string; valor: string }) => [r.clave, r.valor]));
@@ -189,7 +208,7 @@ if (Deno.env.get('SUPABASE_URL')) {
             webpush.setVapidDetails('mailto:soporte@codefix.app', k.vapid_public, k.vapid_private); return true;
           });
           const push = { ...(await enviarPush(db)), reenviados };
-          const borrados = await procesarPorBorrar(db, 100);
+          const borrados = cron ? await procesarPorBorrar(db, 100) : 0;
           return json({ ok: true, ...push, borrados });
         }
       }

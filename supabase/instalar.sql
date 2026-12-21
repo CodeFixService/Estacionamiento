@@ -897,7 +897,7 @@ insert into public.config (clave, valor) values
   ('dias_devolucion', '3'),          -- días que tiene el dueño para devolver un pago antes de avisar al administrador
   ('dias_anual', '365')              -- días de Premium que entrega el pago anual (el mensual usa la duración del plan)
 on conflict (clave) do nothing;
-insert into public.config (clave, valor) values ('version_bd', '101') on conflict (clave) do update set valor = excluded.valor;
+insert into public.config (clave, valor) values ('version_bd', '102') on conflict (clave) do update set valor = excluded.valor;
 alter table public.config enable row level security;
 
 create table if not exists public.textos (clave text primary key, valor text not null default '');
@@ -2163,7 +2163,7 @@ do $$ begin
   create extension if not exists pg_net with schema extensions;
   perform cron.schedule('estaciona-push', '* * * * *',
     $c$select net.http_post(url := 'https://wphxtspicejywwzlbuux.supabase.co/functions/v1/enviar',
-      headers := '{"Content-Type": "application/json"}'::jsonb, body := '{"accion": "push"}'::jsonb)$c$);
+      headers := '{"Content-Type": "application/json"}'::jsonb, body := jsonb_build_object('accion', 'push', 'cron', public.cfx_cron_clave()))$c$);
 exception when others then raise notice 'pg_net no disponible: el push se envía desde la app.';
 end $$;
 
@@ -8637,6 +8637,23 @@ language sql security definer set search_path = '' as $$ delete from public.cfx_
 revoke all on function public.cfx_push_muerto(text) from public, anon, authenticated;
 grant execute on function public.cfx_push_muerto(text) to service_role;
 
+
+-- G211 · 🔒 Clave del cron: el POST sin "accion" a la función de la app (enviar/servidor: push, cola, limpieza) ya no lo puede gatillar
+-- cualquiera. El cron de la base manda { cron: cfx_cron_clave() } y la función la compara (con la clave de servicio). Se crea sola.
+create or replace function public.cfx_cron_clave() returns text
+language plpgsql security definer set search_path = '' as $$
+declare k text := (select valor ->> 'secreto' from public.cfx_config where clave = 'cron');
+begin
+  if coalesce(k, '') = '' then
+    k := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+    insert into public.cfx_config (clave, valor) values ('cron', jsonb_build_object('secreto', k))
+    on conflict (clave) do update set valor = jsonb_build_object('secreto', k) where coalesce(public.cfx_config.valor ->> 'secreto', '') = '';
+    k := (select valor ->> 'secreto' from public.cfx_config where clave = 'cron');
+  end if;
+  return k;
+end $$;
+revoke all on function public.cfx_cron_clave() from public, anon, authenticated;
+grant execute on function public.cfx_cron_clave() to service_role;
 -- ---------------------------------------------------------------------
 -- 🧾 Boleta SII del núcleo (G92, desde Despega): el negocio guarda sus datos de emisor y emite la boleta de una venta.
 --   Manual: la emite gratis en el SII y anota el N° (folio). Automática: con su API key de OpenFactura (Haulmer) la boleta
