@@ -1,6 +1,6 @@
 {
-  "version": "2.105",
-  "bd": 102,
+  "version": "2.106",
+  "bd": 103,
   "funcion": "1.5",
-  "notas": "✨ Nuevo: botón flotante del Asistente (lo mueves, lo agrandas o achicas, y si lo quitas vuelve en Más → Botón flotante). 🛠️ Arreglo: la IA avanzada vuelve a cargar."
+  "notas": "🛠️ Arreglos: en la prueba Premium, Mi perfil dice PRO; la IA avanzada descarga mejor."
 }

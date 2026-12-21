@@ -1,6 +1,21 @@
-# APP.md
+# APP.md · 🅿️ Estaciona
 
-(Mapa completo pendiente: G42j.)
+Leer esto antes que el código (G42j). Repo `Estacionamiento` · id `estaciona` · Supabase wphxtspicejywwzlbuux.
+UN solo tipo de cuenta (sin equipo, sucursales, parquímetro ni EV). Su WhatsApp NO se publica solo.
+
+## 🗺️ Mapa corto (G212)
+| URL | Qué es | Código |
+|---|---|---|
+| `/` | App única (SPA por `#/`): 🗺️ mapa de estacionamientos, buscar, reservar/arrendar, mis estacionamientos, mensajes, Más | index.html + js/app.js |
+| `#/admin` | Panel propio: verificaciones, denuncias, usuarios (precios, planes y versiones = CM) | js/admin.js |
+| `/actualizar.html` | Pantalla de "Actualizando" | actualizar.html |
+- Propios: `js/app.js` (pantallas), `js/base.js` (servidor, sesión, fotos, íconos, QR, modales; pasa `pro` a CFX_AYUDA), `js/mapa.js` (maplibre a pedido, estilo guardado 7 días), `js/admin.js`, `js/config.js` (VERSION; `BD` = mínimo que pide el panel admin). El resto de `js/*.js` = núcleo.
+- Base: `supabase/instalar.sql` ('version_bd' ~l.900; termina con "Estaciona instalada ✅ versión N") · función Edge `enviar`.
+- Tablas propias: estacionamientos, perfiles, arriendos, accesos, patentes, esperas, favoritos, licencias, verificaciones, denuncias, calificaciones, conversaciones/mensajes, pagos, cierres…
+- Versiones: SIEMPRE `python3 SaaS/nucleo/versiones.py --subir estacionamiento`.
+- 🧭 Josué decide: 3 formas de arriendo mensual → dejar una.
+
+## Historial
 
 - G198 (2.89 · núcleo 4.04): 🗺️ mapa rápido: js/mapa.js cargarMotor() (maplibre + leaflet-maplibre se cargan al abrir un mapa, ya no en index.html) en paralelo con estiloLimpio() (guardado 7 días en localStorage 'est:estilo2:'); config ESTILO = OpenFreeMap liberty, ESTILO_OSCURO = dark; sw.js caché 'est-teselas' (1500) que no borra Actualizar. Prueba: SaaS/pruebas/g198f.js.
 - G189 (2.78 · núcleo 3.92): 🔎 la barra del mapa ES el buscador universal (js/mapa.js: CFX_BUSCAR modo campo sobre #qBuscar, direcciones = fuente) + js/app.js registrarBuscador() en iniciar(): atajos #/mas/…, mis_arriendos → #/r/id, mis_estacionamientos → #/e/id. Prueba: SaaS/pruebas/g189.js estaciona.
