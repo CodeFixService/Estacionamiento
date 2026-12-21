@@ -14136,7 +14136,7 @@ revoke execute on function public._auto_activo(uuid), public.cfx_mp_neg_sub_app(
 revoke execute on function public.arriendo_mp_auto(uuid, text, text), public.arriendo_mp_auto_revisar(uuid), public.arriendo_mp_auto_quitar(uuid) from public, anon;
 grant execute on function public.arriendo_mp_auto(uuid, text, text), public.arriendo_mp_auto_revisar(uuid), public.arriendo_mp_auto_quitar(uuid) to authenticated;
 
-select 'Estaciona v4 instalada ✅' as resultado;
+select 'Estaciona instalada ✅ versión ' || coalesce((select valor #>> '{}' from public.config where clave = 'version_bd'), '?') as resultado;
 
 -- ---------- 81 · G162 🔁 Arriendos recurrentes (núcleo sql/recurrente.sql; módulo 'suscripciones') ----------
 -- Gancho: el nombre de la cuenta en los avisos (Estaciona: un solo tipo de cuenta; el negocio es la cuenta).
