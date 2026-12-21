@@ -1,6 +1,6 @@
 {
-  "version": "2.109",
+  "version": "2.110",
   "bd": 104,
   "funcion": "1.6",
-  "notas": "⚙️ Funcionamiento: la app abre más rápido."
+  "notas": "⚙️ Funcionamiento: la app abre más rápido · ✏️ Mejoras: módulos apagados en su propia pestaña."
 }
