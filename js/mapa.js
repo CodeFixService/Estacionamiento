@@ -158,7 +158,7 @@
       const r = await g.Api.rpc('mapa', { p_s: p.getSouth(), p_w: p.getWest(), p_n: p.getNorth(), p_e: p.getEast() });
       datos = r || []; cargado = p; ultimaCarga = Date.now();
       pintar();
-    } catch (e) { toast(e.message); }
+    } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'mapa'); toast(e.message); }
   }
 
   function lista() {
@@ -289,7 +289,7 @@
             const b = e.target.closest('button[data-i]'); if (!b) return;
             const x = r[+b.dataset.i]; mapa.setView([x.lat, x.lng], 16); $('resBuscar').hidden = true; $('qBuscar').blur();
           };
-        } catch (e) { /* sin red */ }
+        } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'mapa · buscar'); /* sin red */ }
       }, 450);
     });
     if (!window.CFX_BUSCAR) $('fBuscar').onsubmit = (e) => { e.preventDefault(); const b = $('resBuscar').querySelector('button[data-i]'); if (b) b.click(); };

@@ -19,7 +19,7 @@ function conAck(payload: string, grupo: string) {
 }
 async function anotarPush(s: Rpc, lista: (SubPush & { grupo: string; payload: string })[]) {
   if (!lista.length) return;
-  try { await s.rpc('cfx_push_anotar', { p_lista: lista.map((x) => ({ grupo: x.grupo, endpoint: x.endpoint, p256dh: x.p256dh, auth: x.auth, payload: x.payload })) }); } catch { /* sin push.sql todavía */ }
+  try { const r = await s.rpc('cfx_push_anotar', { p_lista: lista.map((x) => ({ grupo: x.grupo, endpoint: x.endpoint, p256dh: x.p256dh, auth: x.auth, payload: x.payload })) }); if (r.error && r.error.code !== 'PGRST202') await anotarFalla(s, 'push (cfx_push_anotar)', r.error); } catch { /* sin push.sql todavía */ }
 }
 async function reintentarPush(s: Rpc, preparar: () => Promise<boolean>) {
   let data: (SubPush & { payload: string })[] | null = null;
@@ -31,6 +31,27 @@ async function reintentarPush(s: Rpc, preparar: () => Promise<boolean>) {
     catch (err) { const c = (err as { statusCode?: number })?.statusCode; if (c === 404 || c === 410) await s.rpc('cfx_push_muerto', { p_endpoint: e.endpoint }); }
   }));
   return n;
+}
+
+// G214 parte 4 · 🛟 Fallas del servidor → cfx_errores (CM → 🩺 Salud). La base decide: con el capturador apagado no guarda nada. Nunca frena ni rompe la función (tope 3 s).
+//   o.n = cuántas veces · o.r = cuántas se arreglan solas (el push se reenvía). Lo que se anota no lleva a quién ni qué se envió.
+type Falla = { message?: string; code?: string; statusCode?: number; stack?: string };
+async function anotarFalla(s: Rpc, donde: string, e: unknown, o: { st?: number; n?: number; r?: number } = {}) {
+  try {
+    const x = (e || {}) as Falla, m = [o.st || 500, x.code, x.message || String(e)].filter(Boolean).join(' · '), pila = String(x.stack || '').split('\n').slice(1, 4).join('\n');
+    let t: number | undefined;
+    await Promise.race([
+      s.rpc('cfx_error_lote', { p_lote: [{ t: 'funcion', b: 'servidor', m, d: 'función enviar · ' + donde + (pila ? '\n' + pila : ''), n: String(o.n || 1), r: String(o.r || 0) }] }),
+      new Promise((ok) => { t = setTimeout(ok, 3000); }),
+    ]);
+    clearTimeout(t);
+  } catch { /* anotar nunca rompe la función */ }
+}
+// Push que el servicio (Google, Apple…) no aceptó: 1 anotación por código. 404/410 = celular dado de baja, no es falla. Ocupado o sin red: se reenvía solo (cfx_push_tomar).
+async function anotarPushFallido(s: Rpc, errores: unknown[]) {
+  const cuenta: Record<number, number> = {};
+  for (const e of errores) { const c = (e as Falla)?.statusCode || 503; if (c !== 404 && c !== 410) cuenta[c] = (cuenta[c] || 0) + 1; }
+  for (const [c, n] of Object.entries(cuenta)) await anotarFalla(s, 'push', { message: 'El servicio de push no aceptó el aviso' }, { st: +c, n, r: +c === 429 || +c >= 500 ? n : 0 });
 }
 
 const VERSION = '1.5';
@@ -56,14 +77,15 @@ async function borrarRutas(db: SupabaseClient, rutas: string[]) {
   for (const [b, nombres] of Object.entries(porBucket)) {
     for (let i = 0; i < nombres.length; i += 100) {
       const { error } = await db.storage.from(b).remove(nombres.slice(i, i + 100));
-      if (!error) n += Math.min(100, nombres.length - i);
+      if (!error) n += Math.min(100, nombres.length - i); else await anotarFalla(db, 'borrar fotos · ' + b, error);
     }
   }
   return n;
 }
 
 async function procesarPorBorrar(db: SupabaseClient, max = 300) {
-  const { data } = await db.from('por_borrar').select('ruta').order('creado').limit(max);
+  const { data, error } = await db.from('por_borrar').select('ruta').order('creado').limit(max);
+  if (error) await anotarFalla(db, 'borrar fotos (por_borrar)', error);
   const rutas = (data || []).map((r: { ruta: string }) => r.ruta);
   if (!rutas.length) return 0;
   await borrarRutas(db, rutas);
@@ -72,21 +94,24 @@ async function procesarPorBorrar(db: SupabaseClient, max = 300) {
 }
 
 async function enviarPush(db: SupabaseClient) {
-  const { data: pend } = await db.from('notificaciones').select('id, usuario, titulo, cuerpo, url')
+  const { data: pend, error: ep } = await db.from('notificaciones').select('id, usuario, titulo, cuerpo, url')
     .eq('push_pendiente', true).order('id').limit(300);
+  if (ep) throw ep;  // G214: antes parecía "nada que enviar"
   if (!pend?.length) return { enviados: 0 };
   const ids = pend.map((n: { id: number }) => n.id);
   await db.from('notificaciones').update({ push_pendiente: false }).in('id', ids);
 
   const { data: aj } = await db.from('ajustes').select('clave, valor').in('clave', ['vapid_public', 'vapid_private']);
   const k = Object.fromEntries((aj || []).map((r: { clave: string; valor: string }) => [r.clave, r.valor]));
+  if (!k.vapid_public || !k.vapid_private) await anotarFalla(db, 'push', { message: 'Faltan las claves push (Admin → Ajustes)' });
   if (!k.vapid_public || !k.vapid_private) return { enviados: 0, error: 'Faltan las claves push (Admin → Ajustes)' };
   webpush.setVapidDetails('mailto:juanjosuecastilloloyola@gmail.com', k.vapid_public, k.vapid_private);
 
   const usuarios = [...new Set(pend.map((n: { usuario: string }) => n.usuario))];
-  const { data: subs } = await db.from('push_subs').select('endpoint, usuario, p256dh, auth').in('usuario', usuarios);
+  const { data: subs, error: es } = await db.from('push_subs').select('endpoint, usuario, p256dh, auth').in('usuario', usuarios);
+  if (es) await anotarFalla(db, 'push (push_subs)', es);
   let enviados = 0;
-  const tareas: Promise<unknown>[] = [];
+  const tareas: Promise<unknown>[] = [], malos: unknown[] = [];
   const anotar: (SubPush & { grupo: string; payload: string })[] = [];
   for (const n of pend) {
     const g = crypto.randomUUID(), payload = conAck(JSON.stringify({ title: n.titulo, body: n.cuerpo || '', url: n.url || './', tag: 'n' + n.id }), g);
@@ -95,12 +120,14 @@ async function enviarPush(db: SupabaseClient) {
       tareas.push(webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 86400, urgency: 'high' })
         .then(() => { enviados++; })
         .catch(async (e: { statusCode?: number }) => {
+          malos.push(e);
           if (e?.statusCode === 404 || e?.statusCode === 410) await db.from('push_subs').delete().eq('endpoint', s.endpoint);
         }));
     }
   }
   await anotarPush(db, anotar);
   await Promise.allSettled(tareas);
+  await anotarPushFallido(db, malos);
   return { enviados };
 }
 
@@ -134,7 +161,7 @@ async function eliminarUsuario(db: SupabaseClient, req: Request, id?: string) {
   const archivos = [...await listarCarpeta(db, 'fotos', objetivo), ...await listarCarpeta(db, 'privado', objetivo)];
   await borrarRutas(db, archivos);
   const { error } = await db.auth.admin.deleteUser(objetivo);
-  if (error) return { ok: false, error: error.message };
+  if (error) { await anotarFalla(db, 'eliminar_usuario', error); return { ok: false, error: error.message }; }
   await procesarPorBorrar(db);
   return { ok: true, archivos: archivos.length };
 }
@@ -146,6 +173,7 @@ async function qrEntrar(b: { token?: string; secreto?: string }) {
   if (error) return { ok: false, error: 'Actualiza la base de datos (falta Entrar con QR)' };
   if (!email) return { ok: false, error: 'El código venció o ya se usó' };
   const { data, error: e2 } = await s.auth.admin.generateLink({ type: 'magiclink', email: String(email) });
+  if (e2) await anotarFalla(s, 'qr_entrar', e2);
   if (e2 || !data?.properties?.hashed_token) return { ok: false, error: 'No se pudo abrir la sesión' };
   return { ok: true, token_hash: data.properties.hashed_token };
 }
@@ -153,10 +181,10 @@ async function qrEntrar(b: { token?: string; secreto?: string }) {
 async function limpiar(db: SupabaseClient, req: Request) {
   const yo = await quien(db, req);
   if (!yo?.es_admin) return { ok: false, error: 'Solo el administrador' };
-  await db.rpc('limpieza');
+  const { error: el } = await db.rpc('limpieza'); if (el) await anotarFalla(db, 'limpiar (limpieza)', el);
   let borrados = 0;
   for (let i = 0; i < 10; i++) { const n = await procesarPorBorrar(db, 500); borrados += n; if (n < 500) break; }
-  const { data: huerfanos } = await db.rpc('srv_huerfanos');
+  const { data: huerfanos, error: eh } = await db.rpc('srv_huerfanos'); if (eh) await anotarFalla(db, 'limpiar (srv_huerfanos)', eh);
   const rutas = (huerfanos || []) as string[];
   if (rutas.length) borrados += await borrarRutas(db, rutas);
   return { ok: true, borrados };
@@ -182,12 +210,14 @@ if (Deno.env.get('SUPABASE_URL')) {
   Deno.serve(async (req) => {
     if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
     // G99 a ⚡ Aviso de Mercado Pago (webhook): no se confía en lo que llega; la base vuelve a preguntarle a MP por esa referencia.
-    { const ref = new URL(req.url).searchParams.get('cfx_mp'); if (ref) { try { await adminDb().rpc('cfx_mp_aviso', { p_ref: ref.slice(0, 80) }); } catch { /* el cron revisa igual */ } if (new URL(req.url).searchParams.get('cfx_volver')) { try { const { data: v } = await adminDb().rpc('cfx_pago_volver', { p_ref: ref.slice(0, 80) }); if (typeof v === 'string' && /^https:\/\/[^\s"<>]+$/.test(v)) return new Response(null, { status: 303, headers: { ...CORS, Location: v } }); } catch { /* sin regreso */ } } return new Response('ok', { headers: CORS }); } }
+    { const ref = new URL(req.url).searchParams.get('cfx_mp'); if (ref) { try { const r = await adminDb().rpc('cfx_mp_aviso', { p_ref: ref.slice(0, 80) }); if (r.error) throw r.error; } catch (e) { await anotarFalla(adminDb(), 'aviso de pago (cfx_mp_aviso)', e); /* el cron revisa igual */ } if (new URL(req.url).searchParams.get('cfx_volver')) { try { const { data: v, error: ev } = await adminDb().rpc('cfx_pago_volver', { p_ref: ref.slice(0, 80) }); if (ev) await anotarFalla(adminDb(), 'volver del pago (cfx_pago_volver)', ev); if (typeof v === 'string' && /^https:\/\/[^\s"<>]+$/.test(v)) return new Response(null, { status: 303, headers: { ...CORS, Location: v } }); } catch { /* sin regreso */ } } return new Response('ok', { headers: CORS }); } }
     const json = (o: unknown, status = 200) =>
       new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+    let paso = 'push';
     try {
       const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
       const db = adminDb();
+      if (['eliminar_usuario', 'qr_entrar', 'limpiar'].includes(body?.accion)) paso = body.accion;
       switch (body?.accion) {
         case 'ping':
           return json({ ok: true, version: VERSION, servicio: !!Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') });
@@ -213,6 +243,7 @@ if (Deno.env.get('SUPABASE_URL')) {
         }
       }
     } catch (e) {
+      await anotarFalla(adminDb(), paso, e);
       return json({ ok: false, error: String((e as Error).message || e) }, 500);
     }
   });

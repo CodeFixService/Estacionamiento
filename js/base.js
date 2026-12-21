@@ -110,6 +110,7 @@
 
   /* ---------- Servidor ---------- */
   function amable(e) {
+    window.CFX_ERRORES && CFX_ERRORES.falla(e, 'base');  // G214 🛟 un error de programación no se queda solo en el mensaje
     const m = String((e && (e.message || e.error_description)) || e || 'Error');
     if (/Invalid login credentials/i.test(m)) return 'Correo o contraseña incorrectos';
     if (/User already registered|already been registered/i.test(m)) return 'Ese correo ya tiene cuenta. Inicia sesión.';
@@ -417,7 +418,7 @@
       const reg = await navigator.serviceWorker.getRegistration();
       const j = (await reg.pushManager.getSubscription()).toJSON();
       await rpc('guardar_push', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
-    } catch (e) { /* nada */ }
+    } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'base · push'); }
   }
 
   // Deja visible la pestaña activa de una barra deslizable (.seg / .tabs) sin mover la página.

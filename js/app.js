@@ -20,6 +20,7 @@
 
   // Errores con salida: Premium → planes; verificación → verificar.
   function fallo(e) {
+    window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app');
     const m = (e && e.message) || String(e);
     if (/Premium/i.test(m)) {
       const c = modal('<div class="center"><div style="font-size:44px">⭐</div><h2>Función Premium</h2><p>' + esc(m) + '</p><a class="btn gold block" href="#/premium">Ver Premium</a></div>');
@@ -49,12 +50,12 @@
     c.querySelector('#fIn').onsubmit = async (e) => {
       e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true;
       try { await Api.ingresar(c.querySelector('#lEmail').value, c.querySelector('#lClave').value); cerrarModal(); toast('¡Hola de nuevo! 👋'); despuesDeIngresar(); }
-      catch (err) { toast(err.message); } finally { b.disabled = false; }
+      catch (err) { window.CFX_ERRORES && CFX_ERRORES.falla(err, 'app'); toast(err.message); } finally { b.disabled = false; }
     };
     c.querySelector('#fUp').onsubmit = async (e) => {
       e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true;
       try { await Api.registrar(c.querySelector('#rNombre').value, c.querySelector('#rEmail').value, c.querySelector('#rClave').value); cerrarModal(); toast('¡Cuenta creada! 🎁'); despuesDeIngresar(true); }
-      catch (err) { toast(err.message); } finally { b.disabled = false; }
+      catch (err) { window.CFX_ERRORES && CFX_ERRORES.falla(err, 'app'); toast(err.message); } finally { b.disabled = false; }
     };
     c.querySelector('#lOlvide').onclick = async (e) => {
       e.preventDefault();
@@ -100,7 +101,7 @@
   async function vDetalle(id) {
     cargando();
     let d;
-    try { d = await Api.rpc('estacionamiento_detalle', { p_id: id }); } catch (e) { V.innerHTML = volver() + '<div class="vacio">' + esc(e.message) + '</div>'; return; }
+    try { d = await Api.rpc('estacionamiento_detalle', { p_id: id }); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); V.innerHTML = volver() + '<div class="vacio">' + esc(e.message) + '</div>'; return; }
     const est = ESTADO_EST[d.estado] || ['', d.estado];
     const fotos = (d.fotos || []).map((f) => '<img src="' + esc(urlFoto(f)) + '" alt="Foto del estacionamiento" loading="lazy">').join('');
     const precios = [['hora', d.ph], ['dia', d.pd], ['mes', d.pm]].filter((p) => p[1])
@@ -214,7 +215,7 @@
         if (pats && c.querySelector('#rPat').value.trim()) arg.p_patente = c.querySelector('#rPat').value;
         const id = await Api.rpc('solicitar_arriendo', arg);
         Api.empujar(); cerrarModal(); toast('¡Reservado! Ahora paga y sube el comprobante'); location.hash = '#/r/' + id; Api.refrescar();
-      } catch (er) { e.target.disabled = false; if (/[Pp]atente/.test(er.message || '')) { toast(er.message); return; } cerrarModal(); fallo(er); }
+      } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'app'); e.target.disabled = false; if (/[Pp]atente/.test(er.message || '')) { toast(er.message); return; } cerrarModal(); fallo(er); }
     };
   }
 
@@ -237,7 +238,7 @@
       try { await Api.rpc('arriendo_mp_auto_revisar', { p_id: id }); } catch (e) { /* el servidor revisa cada 1 min */ }
       history.replaceState(null, '', location.pathname + location.hash);
     }
-    try { x = (await Api.rpc('mis_arriendos')).find((r) => r.id === id); } catch (e) { V.innerHTML = volver() + '<div class="vacio">' + esc(e.message) + '</div>'; return; }
+    try { x = (await Api.rpc('mis_arriendos')).find((r) => r.id === id); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); V.innerHTML = volver() + '<div class="vacio">' + esc(e.message) + '</div>'; return; }
     if (!x) { V.innerHTML = volver() + '<div class="vacio">Reserva no encontrada</div>'; return; }
     const dueno = x.soy_dueno, e = x.est, o = x.otro, r = Api._aj.reglas || {};
     const pagado = x.monto_pagar + x.saldo_aplicado;
@@ -456,7 +457,7 @@
   async function vReservas(f) {
     V.innerHTML = '<h1>Reservas</h1><div id="rsC"><div class="spin"></div></div>';
     let l, p;
-    try { [l, p] = await Promise.all([Api.rpc('mis_arriendos'), Api.rpc('panel')]); } catch (e) { $('rsC').innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; return; }
+    try { [l, p] = await Promise.all([Api.rpc('mis_arriendos'), Api.rpc('panel')]); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); $('rsC').innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; return; }
     f = f || (p.revisar ? 'revisar' : filtrar(l, 'mias').length ? 'mias' : 'proximas');
     // Quien solo arrienda ve solo "verifica tu identidad"; WhatsApp, link de pago y publicar son de quien publica. El admin no ve nada.
     const dueno = !!(Api.cuenta && Api.cuenta.uso && Api.cuenta.uso.publicados > 0);
@@ -504,7 +505,7 @@
         const ev = await U.subirFoto(f, 'privado', { lado: 1600, calidad: 0.75 });
         await Api.rpc('denunciar', { p_tipo: tipo, p_objetivo: objetivo, p_motivo: c.querySelector('#dMot').value, p_detalle: c.querySelector('#dDet').value, p_evidencia: ev });
         Api.empujar(); cerrarModal(); toast('Denuncia enviada. El administrador la revisará 🙏');
-      } catch (er) { e.target.disabled = false; e.target.textContent = 'Enviar denuncia'; toast(er.message); }
+      } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'app'); e.target.disabled = false; e.target.textContent = 'Enviar denuncia'; toast(er.message); }
     };
   }
 
@@ -512,7 +513,7 @@
   async function vPerfil(id) {
     cargando();
     let p;
-    try { p = await Api.rpc('perfil_publico', { p_id: id }); } catch (e) { V.innerHTML = volver() + '<div class="vacio">' + esc(e.message) + '</div>'; return; }
+    try { p = await Api.rpc('perfil_publico', { p_id: id }); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); V.innerHTML = volver() + '<div class="vacio">' + esc(e.message) + '</div>'; return; }
     const mio = id === Api.uid();
     V.innerHTML = volver() + '<div class="card center">' + '<div style="display:flex;justify-content:center">' + avatar(p, 'lg') + '</div>' +
       '<h1 style="margin-top:10px">' + nombreCon(p) + '</h1><div class="muted small">' + esc(p.comuna || '') + (p.comuna ? ' · ' : '') + 'En Estaciona desde ' + fecha(p.desde) + '</div>' +
@@ -555,7 +556,7 @@
     let e = { fotos: [], vehiculo: 'auto' };
     if (id) {
       cargando();
-      try { e = await Api.rpc('estacionamiento_detalle', { p_id: id }); } catch (er) { V.innerHTML = '<div class="vacio">' + esc(er.message) + '</div>'; return; }
+      try { e = await Api.rpc('estacionamiento_detalle', { p_id: id }); } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'app'); V.innerHTML = '<div class="vacio">' + esc(er.message) + '</div>'; return; }
       if (!e.mio) { location.hash = '#/e/' + id; return; }
     } else if (a.uso.publicados >= a.lim.publicar) {
       V.innerHTML = '<h1>Publicar estacionamiento</h1><div class="card center"><div style="font-size:48px">⭐</div><h2>Llegaste al límite de tu plan</h2>' +
@@ -618,7 +619,7 @@
         $('pRes').innerHTML = r.length ? r.map((x, i) => '<button type="button" data-i="' + i + '">' + esc(x.nombre) + '</button>').join('') : '<button type="button" disabled>Sin resultados</button>';
         $('pRes').hidden = false;
         $('pRes').onclick = (ev) => { const b = ev.target.closest('button[data-i]'); if (!b) return; const x = r[+b.dataset.i]; sel.mover(x.lat, x.lng); $('pRes').hidden = true; };
-      } catch (er) { toast(er.message); }
+      } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'app'); toast(er.message); }
     };
     $('pBusB').onclick = buscarDir;
     $('pBus').onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); buscarDir(); } };
@@ -753,7 +754,7 @@
           (r.accesos.length ? '<p class="small muted" style="margin-top:8px">' + r.accesos.map((x) => (x.tipo === 'entrada' ? '🟢 ' : '🔴 ') + fh(x.at)).join('<br>') + '</p>' : '') + '</div>';
         $('acEnt').onclick = () => ver('entrada'); $('acSal').onclick = () => ver('salida');
         if (marcar) toast(marcar === 'entrada' ? '🟢 Entrada anotada' : '🔴 Salida anotada');
-      } catch (e) { $('acRes').innerHTML = '<div class="aviso bad" style="margin-top:12px">' + esc(e.message) + '</div>'; }
+      } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); $('acRes').innerHTML = '<div class="aviso bad" style="margin-top:12px">' + esc(e.message) + '</div>'; }
     };
     $('acVer').onclick = () => ver();
     if ($('acScan')) $('acScan').onclick = async () => {
@@ -775,7 +776,7 @@
         '<div><label>Desde (cantidad)</label><input type="number" inputmode="numeric" min="0" max="365" data-desde="' + e.id + '" value="' + (+e.desc_desde || 0) + '"></div></div><button class="btn block" data-gd="' + e.id + '" style="margin-top:8px">💾 Guardar</button></div>').join('')
         : '<div class="vacio"><p>Publica un estacionamiento primero.</p></div>');
     T.onclick = async (ev) => { const b = ev.target.closest('[data-gd]'); if (!b) return; const id = b.dataset.gd;
-      try { await Api.rpc('descuento_guardar', { p_id: id, p_pct: Math.round(+T.querySelector('[data-pct="' + id + '"]').value || 0), p_desde: Math.round(+T.querySelector('[data-desde="' + id + '"]').value || 0) }); toast('💾 Descuento guardado'); } catch (e) { toast(e.message); } };
+      try { await Api.rpc('descuento_guardar', { p_id: id, p_pct: Math.round(+T.querySelector('[data-pct="' + id + '"]').value || 0), p_desde: Math.round(+T.querySelector('[data-desde="' + id + '"]').value || 0) }); toast('💾 Descuento guardado'); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); toast(e.message); } };
   }
   // 💰 Ganancias y ocupación + planilla
   async function vGanancias(T) {
@@ -799,7 +800,7 @@
         '<div><label>% de noche</label><input type="number" inputmode="numeric" min="-50" max="100" data-no="' + e.id + '" value="' + (+e.noche_pct || 0) + '"></div></div><button class="btn block" data-gt="' + e.id + '" style="margin-top:8px">💾 Guardar</button></div>').join('')
         : '<div class="vacio"><p>Publica un estacionamiento primero.</p></div>');
     T.onclick = async (ev) => { const b = ev.target.closest('[data-gt]'); if (!b) return; const id = b.dataset.gt;
-      try { await Api.rpc('tarifa_guardar', { p_id: id, p_finde: Math.round(+T.querySelector('[data-fi="' + id + '"]').value || 0), p_noche: Math.round(+T.querySelector('[data-no="' + id + '"]').value || 0) }); toast('💾 Tarifa guardada'); } catch (e) { toast(e.message); } };
+      try { await Api.rpc('tarifa_guardar', { p_id: id, p_finde: Math.round(+T.querySelector('[data-fi="' + id + '"]').value || 0), p_noche: Math.round(+T.querySelector('[data-no="' + id + '"]').value || 0) }); toast('💾 Tarifa guardada'); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); toast(e.message); } };
   }
   // 🔁 Clientes frecuentes + premio automático
   async function vFrecuentes(T) {
@@ -811,7 +812,7 @@
       '<h3 style="margin:14px 0 6px">Quién más te arrienda</h3>' +
       (f.lista.length ? f.lista.map((x, i) => '<a class="item" href="#/u/' + esc(x.id) + '" style="color:var(--ink)"><div class="grow"><b>' + (i < 3 ? ['🥇', '🥈', '🥉'][i] + ' ' : '') + esc(x.nombre || 'Sin nombre') + '</b><div class="small muted">' + x.reservas + ' reserva' + (x.reservas === 1 ? '' : 's') + ' · ' + clp(x.total) + ' · última ' + esc(fecha(x.ultima)) + '</div></div><span class="small">💬</span></a>').join('')
         : '<div class="vacio"><p>Aún no tienes reservas confirmadas.</p></div>');
-    T.querySelector('#frOk').onclick = async () => { try { await Api.rpc('frecuentes_guardar', { p_pct: Math.round(+T.querySelector('#frPct').value || 0), p_desde: Math.round(+T.querySelector('#frDesde').value || 3) }); toast('💾 Premio guardado'); } catch (e) { toast(e.message); } };
+    T.querySelector('#frOk').onclick = async () => { try { await Api.rpc('frecuentes_guardar', { p_pct: Math.round(+T.querySelector('#frPct').value || 0), p_desde: Math.round(+T.querySelector('#frDesde').value || 3) }); toast('💾 Premio guardado'); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); toast(e.message); } };
   }
   // 📅 Cerrar fechas
   async function vCalendario(T) {
@@ -829,7 +830,7 @@
         if (!ev.target.closest('#ciOk')) return;
         await Api.rpc('cierre_guardar', { p_est: T.querySelector('#ciEst').value, p_desde: T.querySelector('#ciDesde').value || null, p_hasta: T.querySelector('#ciHasta').value || null, p_motivo: T.querySelector('#ciMot').value });
         toast('✅ Fechas cerradas: nadie puede reservarlas'); vCalendario(T);
-      } catch (e) { toast(e.message); }
+      } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); toast(e.message); }
     };
   }
   // 🔔 Lista de espera (quién espera cada lugar)
@@ -916,7 +917,7 @@
     const pintar = () => { c.querySelector('#cEst').innerHTML = '★'.repeat(n) + '<span style="color:var(--line)">' + '★'.repeat(5 - n) + '</span>'; };
     c.querySelector('#cEst').onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(); n = Math.min(5, Math.max(1, Math.ceil((e.clientX - r.left) / r.width * 5))); pintar(); };
     c.querySelector('#cOk').onclick = async () => {
-      try { await Api.rpc('calificar', { p_arriendo: id, p_estrellas: n, p_comentario: c.querySelector('#cCom').value }); cerrarModal(); toast('¡Gracias por calificar!'); if (typeof tab === 'function') tab(); else vReservas(); } catch (e) { toast(e.message); }
+      try { await Api.rpc('calificar', { p_arriendo: id, p_estrellas: n, p_comentario: c.querySelector('#cCom').value }); cerrarModal(); toast('¡Gracias por calificar!'); if (typeof tab === 'function') tab(); else vReservas(); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); toast(e.message); }
     };
   }
 
@@ -934,12 +935,12 @@
         grupos: [{ k: 'leido', t: 'Mensajes', todos: 'Todas', op: [['no', 'Sin leer'], ['si', 'Leídas']] }], fecha: true, orden: true });
       U.ponerIconos($('chC'));
       if ($('chSop')) $('chSop').onclick = async () => { try { location.hash = '#/chat/' + await Api.rpc('soporte'); } catch (e) { fallo(e); } };
-    } catch (e) { $('chC').innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; }
+    } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); $('chC').innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; }
   }
   async function vConversacion(id) {
     cargando();
     let ultimo = 0, info, lista = [];
-    try { info = await Api.rpc('leer_mensajes', { p_conv: id, p_desde: 0 }); } catch (e) { V.innerHTML = volver() + '<div class="vacio">' + esc(e.message) + '</div>'; return; }
+    try { info = await Api.rpc('leer_mensajes', { p_conv: id, p_desde: 0 }); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); V.innerHTML = volver() + '<div class="vacio">' + esc(e.message) + '</div>'; return; }
     const o = info.otro;
     V.innerHTML = '<div class="chat"><div class="chat-cab"><a class="icon-btn" href="#/chat" aria-label="Volver">' + ico('back') + '</a><a href="#/u/' + o.id + '" class="row grow" style="color:var(--ink)">' + avatar(o, 'xs') + '<b class="ell">' + nombreCon(o) + '</b></a>' +
       '<button class="icon-btn" id="cBorrar" aria-label="Borrar conversación">' + ico('trash') + '</button>' +
@@ -1148,7 +1149,7 @@
         b.textContent = 'Enviando…';
         Api.guardar(await Api.rpc('enviar_verificacion', { p_rut: $('vRut').value, p_serie: serie, p_frente: fotos.f, p_reverso: fotos.r, p_selfie: fotos.s }));
         Api.empujar(); toast('¡Listo! Revisaremos tus datos pronto'); vVerificar();
-      } catch (er) { toast(er.message); b.disabled = false; b.textContent = 'Enviar verificación'; }
+      } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'app'); toast(er.message); b.disabled = false; b.textContent = 'Enviar verificación'; }
     };
   }
 
@@ -1187,7 +1188,7 @@
       ex.innerHTML = '<div class="sec-tit">¿Tienes una key?</div><div class="row"><input id="prKey" placeholder="EST-XXXX-XXXX" autocapitalize="characters" class="grow" aria-label="Key"><button class="btn" id="prCanje">' + ico('key') + ' Activar</button></div>';
       ex.querySelector('#prCanje').onclick = async () => {
         if (!Api.logueado()) return pedirLogin();
-        try { Api.guardar(await Api.rpc('canjear_key', { p_key: ex.querySelector('#prKey').value })); toast('¡Premium activado! ⭐'); vPremium(T); } catch (e) { toast(e.message); }
+        try { Api.guardar(await Api.rpc('canjear_key', { p_key: ex.querySelector('#prKey').value })); toast('¡Premium activado! ⭐'); vPremium(T); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); toast(e.message); }
       };
       const lim = (x) => x >= 500 ? null : x, u = (a && a.uso) || {}, lm = a && a.premium ? pr : gr;
       CFX_PLAN.pintar(T, { rpc: Api.logueado() ? (f, x) => Api.rpc(f, x) : null, plan: a && a.premium ? (a.plan_origen === 'prueba' ? 'prueba' : 'premium') : 'free', hasta: a && a.premium ? a.premium_hasta : null,
@@ -1231,7 +1232,7 @@
     };
     $('prCanje').onclick = async () => {
       if (!Api.logueado()) return pedirLogin();
-      try { Api.guardar(await Api.rpc('canjear_key', { p_key: $('prKey').value })); toast('¡Premium activado! ⭐'); vPremium(T); } catch (e) { toast(e.message); }
+      try { Api.guardar(await Api.rpc('canjear_key', { p_key: $('prKey').value })); toast('¡Premium activado! ⭐'); vPremium(T); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); toast(e.message); }
     };
   }
 
@@ -1242,7 +1243,7 @@
     U.pushActivo().then((on) => {
       if (on || !$('avPush')) return;
       $('avPush').innerHTML = '<div class="aviso" style="margin:12px 0 0;align-items:center"><span class="grow small">Activa las notificaciones para enterarte aunque tengas la app cerrada.</span><button class="btn small" id="avAct">Activar</button></div>';
-      $('avAct').onclick = async (e) => { e.target.disabled = true; try { await U.activarPush(); $('avPush').innerHTML = ''; toast('Notificaciones activadas 🔔'); } catch (er) { e.target.disabled = false; toast(er.message); } };
+      $('avAct').onclick = async (e) => { e.target.disabled = true; try { await U.activarPush(); $('avPush').innerHTML = ''; toast('Notificaciones activadas 🔔'); } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'app'); e.target.disabled = false; toast(er.message); } };
     });
     try {
       const r = await Api.rpc('mis_notificaciones');
@@ -1268,7 +1269,7 @@
         try { await Api.rpc('borrar_notificacion', { p_id: b ? +b.dataset.quitar : null }); if (b) { b.closest('.item').remove(); if (!$('avC').querySelector('.item')) vAvisos(); } else vAvisos(); contadores(); } catch (e) { fallo(e); }
       };
       if (r.some((n) => !n.leida)) { await Api.rpc('marcar_leidas'); contadores(); }
-    } catch (e) { if ($('avC')) $('avC').innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; }
+    } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); if ($('avC')) $('avC').innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; }
   }
 
 
@@ -1299,7 +1300,7 @@
       // Llegó un aviso con la app abierta → aviso emergente arriba (solo los de esta cuenta).
       if (window.CFX_ANIM && avisosAntes != null && c.avisos > avisosAntes) Api.rpc('mis_notificaciones').then((r) => { const n = r.find((x) => !x.leida); if (n) window.CFX_ANIM.emergente({ titulo: n.titulo, cuerpo: n.cuerpo }); }).catch(() => {});
       avisosAntes = c.avisos;
-    } catch (e) { /* sin red */ }
+    } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app · contadores'); /* sin red */ }
   }
   // Administrador: barra propia (Resumen · Estacionamientos · + · Usuarios · Ajustes). El mapa sigue igual desde Estacionamientos → Ver en el mapa.
   const NAV_ADMIN = { mapa: ['#/admin/resumen', '📊', 'Resumen', 'adm-resumen'], reservas: ['#/admin/estacionamientos', '🚗', 'Lugares', 'adm-estacionamientos'],
@@ -1419,7 +1420,7 @@
   }
   function registrarSW() {
     if (!('serviceWorker' in navigator) || location.protocol === 'file:') { buscarVersion(); return; }
-    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => { swReg = reg; reg.update().catch(() => {}); }).catch(() => {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => { swReg = reg; reg.update().catch(() => {}); }).catch((e) => { if (navigator.onLine !== false && window.CFX_ERRORES) CFX_ERRORES.anotar('recurso', 'No se pudo instalar la app en el teléfono: ' + (e.message || e), 'sw.js'); });
     let recargado = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!recargado) { recargado = true; location.reload(); } });
     buscarVersion();
