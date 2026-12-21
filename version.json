@@ -1,6 +1,6 @@
 {
-  "version": "2.107",
+  "version": "2.108",
   "bd": 104,
   "funcion": "1.6",
-  "notas": "🛟 La app se recupera sola cuando algo falla y, si no puede, te deja un botón Reintentar."
+  "notas": "🎨 Íconos más claros y parejos en toda la app."
 }
