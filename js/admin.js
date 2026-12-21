@@ -5,15 +5,16 @@
   const U = g.U, Api = g.Api;
   const { $, esc, clp, ico, toast, modal, cerrarModal, confirmar, avatar, nombreCon, imgMini, hace, fecha } = U;
   const V = $('vista');
-  const BD = g.EST_CONFIG.BD; // una sola fuente: js/config.js
+  // G213: la base que pide la app sale SOLO de version.json → bd (antes un número fijo en config.js que quedó viejo). Sin red → null: no se afirma nada.
+  const bdPide = async () => { try { return Number((await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json()).bd) || null; } catch (e) { return null; } };
   const mb = (b) => b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : (b / 1048576).toFixed(1) + ' MB';
 
   // Base de datos: se actualiza sola cada 10 minutos (desde GitHub). Aquí solo se ve su estado.
-  function cardBD(inst) {
-    const al = Number(inst) >= BD; // más nueva que la app también está bien (la app es la que se pone al día)
+  function cardBD(inst, pide) {
+    const al = Number(inst) >= pide; // más nueva que la app también está bien (la app es la que se pone al día)
     return '<div class="card"><h3 style="margin-top:0">🗄️ Base de datos</h3><table class="tabla"><tr><td>Instalada</td><td><b>' + esc(inst) + '</b></td></tr>' +
-      '<tr><td>La que espera la app</td><td>' + BD + '</td></tr></table>' +
-      '<p class="small">' + (al ? '✅ Al día. Se actualiza sola cuando hay una versión nueva.' : '⏳ Se está actualizando sola (máximo 10 minutos, no borra datos).') + '</p></div>';
+      '<tr><td>La que espera la app</td><td>' + (pide || '—') + '</td></tr></table>' +
+      '<p class="small">' + (!pide ? '📴 Sin conexión: no se pudo revisar qué versión pide la app.' : al ? '✅ Al día. Se actualiza sola cuando hay una versión nueva.' : '⏳ Se está actualizando sola (máximo 10 minutos, no borra datos).') + '</p></div>';
   }
   async function accionBD() { return false; }
 
@@ -37,11 +38,11 @@
 
   const VISTAS = {
     async resumen(C) {
-      const r = await Api.rpc('admin_resumen');
+      const [r, pide] = await Promise.all([Api.rpc('admin_resumen'), bdPide()]);
       pendientes = { verificaciones: r.pend_verif, denuncias: r.pend_denuncias };
       C = $('adC');
       const maxR = Math.max(1, ...r.registros.map((x) => x.n));
-      C.innerHTML = (Number(r.version_bd || 1) < BD ? '<div class="aviso bad">⚠️ La base de datos está en la versión ' + esc(r.version_bd || '1') + ' y la app espera la ' + BD + '.</div>' + cardBD(String(r.version_bd || '1')) : '') +
+      C.innerHTML = (pide && Number(r.version_bd || 1) < pide ? '<div class="aviso bad">⚠️ La base de datos está en la versión ' + esc(r.version_bd || '1') + ' y la app espera la ' + pide + '.</div>' + cardBD(String(r.version_bd || '1'), pide) : '') +
         '<div class="cfx-grilla"><a class="op" href="#/admin/verificaciones"><span style="font-size:24px">🪪</span>Verificaciones' + (r.pend_verif ? '<i class="badge on">' + r.pend_verif + '</i>' : '') + '<small class="muted">Identidades por revisar</small></a>' +
         '<a class="op" href="#/admin/denuncias"><span style="font-size:24px">🚩</span>Denuncias' + (r.pend_denuncias ? '<i class="badge on">' + r.pend_denuncias + '</i>' : '') + '<small class="muted">Reportes de usuarios</small></a></div>' +
         ((r.devoluciones || []).length ? '<div class="sec-tit">💸 Devoluciones atrasadas</div><div class="card stack">' + r.devoluciones.map((d) =>
@@ -239,7 +240,7 @@
           '<div class="row wrap"><button class="btn sec small" id="ajVapid">' + (a.vapid_public ? 'Regenerar claves' : 'Generar claves push') + '</button><button class="btn sec small" id="ajPing">Probar función "enviar"</button><button class="btn sec small" id="ajYo">Prueba: aviso solo a mí</button></div></div>';
       } else {
         html = '<div class="card"><p class="small muted">🧹 Limpieza y respaldo: en el Centro de Mando → Apps.</p></div>' +
-          cardBD(String((await Api.ajustes(true)).version_bd || '?'));
+          cardBD(String((await Api.ajustes(true)).version_bd || '?'), await bdPide());
       }
       C.innerHTML = html;
       C.onclick = async (e) => {

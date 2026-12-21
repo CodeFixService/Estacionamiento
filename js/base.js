@@ -328,8 +328,8 @@
     _aj: null,
     async ajustes(forzar) {
       if (this._aj && !forzar) return this._aj;
-      try { this._aj = await rpc('ajustes_publicos') || {}; try { localStorage.setItem('est:aj', JSON.stringify(this._aj)); } catch (e) { /* nada */ } }
-      catch (e) { try { this._aj = JSON.parse(localStorage.getItem('est:aj')) || {}; } catch (e2) { this._aj = {}; } }
+      // G213 🪶 guardados en el teléfono (núcleo cola.js); si se renuevan por detrás, quedan aquí para la pantalla siguiente.
+      this._aj = await g.CFX_COLA.fresco('est:aj', () => rpc('ajustes_publicos'), { forzar: !!forzar, version: g.EST_CONFIG.VERSION, al: (s) => { this._aj = s; } });
       return this._aj;
     },
     // Texto editable con variables {minutos}, {devolucion}, {horas}, {dias}.

@@ -1415,9 +1415,10 @@
   async function buscarVersion(manual) {
     let v = '';
     try { v = String((await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json()).version || ''); } catch (e) { if (manual) toast('Sin conexión'); return; }
+    if (!v || !mayor(v, cfg.VERSION)) { if (manual) toast('Ya tienes la última versión (v' + cfg.VERSION + ') ✅'); return; }  // G213 🪶: sin versión nueva no se piden los ajustes
     // El admin ve la versión nueva apenas se publica (para probarla); el resto, cuando el admin la libera.
     const lib = ((await Api.ajustes(true)).textos || {}).version_liberada || '';
-    const nueva = v && mayor(v, cfg.VERSION) && (Api.admin() || (lib && !mayor(v, lib)));
+    const nueva = (Api.admin() || (lib && !mayor(v, lib)));
     if (!nueva) { if (manual) toast('Ya tienes la última versión (v' + cfg.VERSION + ') ✅'); return; }
     // G36 · núcleo: el admin (y el socio) la recibe sola apenas se publica; los usuarios, al liberarla, con el botón "🔄 Actualizar".
     if (!manual && g.CodeFixAuto) { g.CodeFixAuto(v, () => actualizarAhora(), { admin: Api.admin() }); return; }
