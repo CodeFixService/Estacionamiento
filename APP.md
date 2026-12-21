@@ -83,3 +83,4 @@ Fichas en cfx_modulos_registro (bloque G195 al final de instalar.sql: cfx_modulo
 
 ## ⛓️ G210 🚀 lanzamiento de módulos uno a uno (2.102 · bd 101, núcleo 4.12)
 - gancho cfx_modulos_plan_app() (FREE avisame, contador · PREMIOS ganancias, calendario) + cfx_modulo_usado_app (descuentos, tarifas, frecuentes, acceso) · pop-up 🚀 al lanzar (núcleo lanzamientos.sql + ayuda.js). Lo lanza Josué en CM → 🧩 Módulos → 🚀 Lanzamientos. Detalle: SaaS/docs/CADENA-G210.md.
+- 🛟 G214 (2.107 · bd 104 · núcleo 4.17 · enviar 1.6): capturador universal de errores = js/errores.js (núcleo, PRIMERO en el <head>). App PILOTO. Se prende por app en CM → Control → 🩺 Salud. Error que un catch esconde → CFX_ERRORES.falla(e, 'dónde'). Función nueva que solo lee → node SaaS/pruebas/lecturas.js. Detalle: SaaS/docs/CADENA-G214.md.
