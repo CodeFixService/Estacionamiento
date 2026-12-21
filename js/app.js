@@ -658,7 +658,7 @@
   /* ======================= Más (perfil, estacionamientos, links, plan…) ======================= */
   const SUBS = [['perfil', '👤 Perfil'], ['estacionamientos', '🚗 Mis estacionamientos'], ['links', '💳 Links de pago'], ['favoritos', '❤️ Favoritos'],
     ['plan', '⭐ Plan'], ['estadisticas', '📊 Estadísticas'], ['cuenta', '⚙️ Mi cuenta']];
-  let MENU_MAS = null;
+  let MENU_MAS = null, MENU_LISTO = null;
   async function vMas(sub) {
     // El admin solo administra: de Más solo usa Mi cuenta (lo demás es de usuarios); el resto va a sus Ajustes.
     if (Api.admin() && sub !== 'cuenta') { location.replace('#/admin/ajustes'); return; }
@@ -668,37 +668,46 @@
       V.innerHTML = '<div id="menuMas"></div>';
       const en = (fn) => (z) => { Promise.resolve(fn(z)).catch((e) => { z.innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; }); };
       const g = 'Tus estacionamientos', adm = Api.admin();
-      MENU_MAS = window.CFX_MENU.montar($('menuMas'), [
+      // G215 🔒: el módulo sin encender va con candado a la pestaña "Apagados"; al encenderlo vuelve solo a su categoría (sin respuesta en 2,5 s = no se marca nada).
+      const caja = $('menuMas');
+      MENU_LISTO = (async () => {
+      const M = adm ? null : await Promise.race([mods(), new Promise((r) => setTimeout(r, 2500, null))]);
+      const enc = (k) => (M && M[k] === false ? { dato: '🔒', apagado: true } : {});
+      if (!caja.isConnected) return;
+      MENU_MAS = window.CFX_MENU.montar(caja, [
         !adm && { k: 'estacionamientos', ico: '🚗', t: 'Mis estacionamientos', grupo: g, abrir: en(vPublicados) },
         !adm && { k: 'links', ico: '💳', t: 'Links de pago', grupo: g, abrir: en(vLinks) },
         !adm && { k: 'favoritos', ico: '❤️', t: 'Favoritos', grupo: 'Tus autos', abrir: en(vFavoritos) },
-        !adm && { k: 'estadisticas', ico: '📊', t: 'Estadísticas', grupo: g, abrir: en(vEstadisticas) },
+        !adm && { k: 'estadisticas', ...(Api.puede('estadisticas') ? {} : { dato: '🔒 PRO', apagado: true }), ico: '📊', t: 'Estadísticas', grupo: g, abrir: en(vEstadisticas) },
         !adm && { k: 'modulos', ico: '🧩', t: 'Módulos', d: 'Destacado, acceso QR, tarifas, lista de espera…', grupo: g, abrir: en(vModulos) },
-        !adm && { k: 'acceso', ico: '🔑', t: 'Control de acceso', d: 'Valida el pase QR de cada reserva', grupo: g, abrir: en(vAcceso) },
-        !adm && { k: 'descuentos', ico: '🏷️', t: 'Descuento por estadía larga', grupo: g, abrir: en(vDescuentos) },
-        !adm && { k: 'ganancias', ico: '💰', t: 'Ganancias y ocupación', grupo: g, abrir: en(vGanancias) },
+        !adm && { k: 'acceso', ...enc('acceso'), ico: '🔑', t: 'Control de acceso', d: 'Valida el pase QR de cada reserva', grupo: g, abrir: en(vAcceso) },
+        !adm && { k: 'descuentos', ...enc('descuentos'), ico: '🏷️', t: 'Descuento por estadía larga', grupo: g, abrir: en(vDescuentos) },
+        !adm && { k: 'ganancias', ...enc('ganancias'), ico: '💰', t: 'Ganancias y ocupación', grupo: g, abrir: en(vGanancias) },
         // G198 #20 💵 Caja universal del núcleo (módulo 'cierre_caja'): abrir con el efectivo, cerrar contando; lo cobrado en efectivo se anota al cerrar.
-        !adm && { k: 'caja', ico: '💵', t: 'Caja: abrir y cerrar', d: 'Cuadra el efectivo que cobras a mano', grupo: g, abrir: en((T) => window.CFX_CIERRE ? CFX_CIERRE.montar(T, { rpc: (f, x) => Api.rpc(f, x) }) : null) },
-        !adm && { k: 'contador', ico: '🧮', t: 'Link para el contador', d: 'Arriendos y cobros del mes, solo lectura', grupo: g, abrir: en((T) => window.CFX_CONTADOR ? CFX_CONTADOR.panel(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k) }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },  // G205 b (núcleo)
+        !adm && { k: 'caja', ...enc('cierre_caja'), ico: '💵', t: 'Caja: abrir y cerrar', d: 'Cuadra el efectivo que cobras a mano', grupo: g, abrir: en((T) => window.CFX_CIERRE ? CFX_CIERRE.montar(T, { rpc: (f, x) => Api.rpc(f, x) }) : null) },
+        !adm && { k: 'contador', ...enc('contador'), ico: '🧮', t: 'Link para el contador', d: 'Arriendos y cobros del mes, solo lectura', grupo: g, abrir: en((T) => window.CFX_CONTADOR ? CFX_CONTADOR.panel(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k) }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },  // G205 b (núcleo)
         // G209 d 📋 Ficha técnica (núcleo CFX_FICHA · módulo 'ficha'): datos de cada auto (patente, modelo, color…); se llena desde el arriendo.
-        !adm && { k: 'ficha', ico: '📋', t: 'Ficha técnica', d: 'Datos de cada auto: modelo, color, año…', grupo: g, abrir: en((T) => window.CFX_FICHA ? CFX_FICHA.panel(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k), plantilla: 'auto' }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },
+        !adm && { k: 'ficha', ...enc('ficha'), ico: '📋', t: 'Ficha técnica', d: 'Datos de cada auto: modelo, color, año…', grupo: g, abrir: en((T) => window.CFX_FICHA ? CFX_FICHA.panel(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k), plantilla: 'auto' }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },
         // G209 e 📅 Arriendos mensuales (núcleo CFX_ARRIENDOS · módulo 'arriendos'): calendario sin choques, depósito, contrato firmado con el dedo, fotos y recargo.
         // Sin página pública (los datos de las personas no se publican): el cliente recibe su link (?arriendo=…) para ver y firmar.
-        !adm && { k: 'arriendos', ico: '📅', t: 'Arriendos mensuales', d: 'Contrato firmado, depósito y aviso de atraso', grupo: g, abrir: en((T) => window.CFX_ARRIENDOS ? CFX_ARRIENDOS.panel(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k), unidad: 'mes',
+        !adm && { k: 'arriendos', ...enc('arriendos'), ico: '📅', t: 'Arriendos mensuales', d: 'Contrato firmado, depósito y aviso de atraso', grupo: g, abrir: en((T) => window.CFX_ARRIENDOS ? CFX_ARRIENDOS.panel(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k), unidad: 'mes',
           link: (tk) => location.origin + location.pathname + '?arriendo=' + tk }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },
         !adm && window.CodeFixVitrina && CodeFixVitrina.redes && { k: 'misredes', ico: '📱', t: 'Mis redes', d: 'Instagram, TikTok… con ícono en tus avisos', grupo: g, abrir: en((T) => CodeFixVitrina.redes.editor(T, { rpc: (f, x) => Api.rpc(f, x) })) },  // G141 a (núcleo)
-        !adm && { k: 'estudio', ico: '🎬', t: 'Estudio de contenido', d: 'Ideas para tus redes listas para copiar', grupo: g, abrir: en((T) => window.CFX_ESTUDIO ? CFX_ESTUDIO.montar(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k) }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },  // G112 d (núcleo)
-        !adm && { k: 'promoapp', ico: '📣', t: 'Promo destacada', d: 'Tu oferta al abrir la app de quienes te arriendan', grupo: g, abrir: en((T) => window.CFX_ANUNCIOS && CFX_ANUNCIOS.promos ? CFX_ANUNCIOS.promos(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k) }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },  // G199 (núcleo)
-        !adm && { k: 'recurrentes', ico: '🔁', t: 'Arriendos recurrentes', d: 'Arriendo mensual: se avisa y se cobra solo', grupo: g, abrir: en((T) => window.CFX_RECURRENTE ? CFX_RECURRENTE.montar(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k) }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },  // G162 (núcleo)
-        !adm && { k: 'tarifas', ico: '🌙', t: 'Tarifa fin de semana y noche', grupo: g, abrir: en(vTarifas) },
-        !adm && { k: 'frecuentes', ico: '🔁', t: 'Clientes frecuentes', d: 'Quién vuelve y su premio', grupo: g, abrir: en(vFrecuentes) },
-        !adm && { k: 'calendario', ico: '📅', t: 'Cerrar fechas', d: 'Vacaciones o uso propio', grupo: g, abrir: en(vCalendario) },
-        !adm && { k: 'avisame', ico: '🔔', t: 'Lista de espera', d: 'Les avisamos cuando se libera', grupo: g, abrir: en(vEsperas) },
+        !adm && { k: 'estudio', ...enc('estudio'), ico: '🎬', t: 'Estudio de contenido', d: 'Ideas para tus redes listas para copiar', grupo: g, abrir: en((T) => window.CFX_ESTUDIO ? CFX_ESTUDIO.montar(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k) }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },  // G112 d (núcleo)
+        !adm && { k: 'promoapp', ...enc('promos'), ico: '📣', t: 'Promo destacada', d: 'Tu oferta al abrir la app de quienes te arriendan', grupo: g, abrir: en((T) => window.CFX_ANUNCIOS && CFX_ANUNCIOS.promos ? CFX_ANUNCIOS.promos(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k) }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },  // G199 (núcleo)
+        !adm && { k: 'recurrentes', ...enc('suscripciones'), ico: '🔁', t: 'Arriendos recurrentes', d: 'Arriendo mensual: se avisa y se cobra solo', grupo: g, abrir: en((T) => window.CFX_RECURRENTE ? CFX_RECURRENTE.montar(T, { rpc: (f, x) => Api.rpc(f, x), probar: (k) => verModulo(k) }) : (T.innerHTML = '<div class="vacio">Actualiza la app</div>')) },  // G162 (núcleo)
+        !adm && { k: 'tarifas', ...enc('tarifas'), ico: '🌙', t: 'Tarifa fin de semana y noche', grupo: g, abrir: en(vTarifas) },
+        !adm && { k: 'frecuentes', ...enc('frecuentes'), ico: '🔁', t: 'Clientes frecuentes', d: 'Quién vuelve y su premio', grupo: g, abrir: en(vFrecuentes) },
+        !adm && { k: 'calendario', ...enc('calendario'), ico: '📅', t: 'Cerrar fechas', d: 'Vacaciones o uso propio', grupo: g, abrir: en(vCalendario) },
+        !adm && { k: 'avisame', ...enc('avisame'), ico: '🔔', t: 'Lista de espera', d: 'Les avisamos cuando se libera', grupo: g, abrir: en(vEsperas) },
         !adm && { k: 'patentes', ico: '🔢', t: 'Mis patentes', d: 'Los autos con los que reservas', grupo: 'Tus autos', abrir: en(vPatentes) },
         !adm && { k: 'premium', ico: '⭐', t: 'Mi plan', dato: Api.cuenta.premium ? (Api.cuenta.plan_origen === 'prueba' ? 'Prueba' : 'Premium') : 'Free', grupo: 'Tu plan', abrir: en(vPremium) },
         { k: 'cuenta', ico: 'cuenta', t: 'Mi cuenta', d: 'QR, alerta de zona, respaldo y versión', grupo: 'Configuración', abrir: en(vCuenta) }
       ], { categorias: true, nombres: { negocio: g } });  // G207 🗂️ categorías universales (núcleo CFX_CATEGORIAS)
+      })();
     }
+    await MENU_LISTO;
+    if (!V.querySelector('#menuMas')) return;
     if (sub) setTimeout(() => (sub === 'perfil' ? MENU_MAS.abrir('yo') : MENU_MAS.abrir(sub === 'plan' ? 'premium' : sub)), 0);
   }
 
