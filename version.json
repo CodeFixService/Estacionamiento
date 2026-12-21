@@ -1,6 +1,6 @@
 {
-  "version": "2.106",
-  "bd": 103,
-  "funcion": "1.5",
-  "notas": "🛠️ Arreglos: en la prueba Premium, Mi perfil dice PRO; la IA avanzada descarga mejor."
+  "version": "2.107",
+  "bd": 104,
+  "funcion": "1.6",
+  "notas": "🛟 La app se recupera sola cuando algo falla y, si no puede, te deja un botón Reintentar."
 }
