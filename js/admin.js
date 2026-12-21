@@ -26,7 +26,7 @@
   }
 
   let pendientes = null;
-  const err = (C, e) => { C.innerHTML = '<div class="aviso bad">' + esc(e.message) + '</div>'; };
+  const err = (C, e) => { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'admin'); C.innerHTML = '<div class="aviso bad">' + esc(e.message) + '</div>'; };
 
   async function vista(tab) {
     tab = tab || 'resumen';
@@ -59,7 +59,7 @@
         '<div class="row"><button class="btn sec grow" id="aWA">Enviar por WhatsApp</button><button class="btn grow" id="aComp">' + ico('share') + ' Compartir</button></div></div>';
       $('aQR').appendChild(U.qrCanvas(U.enlace(''), '#0b1020', 480));
       ['bdCop', 'bdAbrir'].forEach((id) => { if ($(id)) $(id).onclick = (e) => accionBD(e.currentTarget); });
-      C.querySelectorAll('[data-dev]').forEach((b) => { b.onclick = async () => { try { location.hash = '#/chat/' + await Api.rpc('abrir_conversacion', { p_con: b.dataset.dev }); } catch (e) { toast(e.message); } }; });
+      C.querySelectorAll('[data-dev]').forEach((b) => { b.onclick = async () => { try { location.hash = '#/chat/' + await Api.rpc('abrir_conversacion', { p_con: b.dataset.dev }); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'admin'); toast(e.message); } }; });
       const inv = '🅿️ Te invito a *Estaciona*: arrienda o publica estacionamientos en Santiago con personas verificadas.\n\n1. Abre: ' + U.enlace('') + '\n2. Toca "Instalar" (iPhone: Compartir → Agregar a inicio)\n3. Crea tu cuenta y tienes 7 días Premium gratis 🎁';
       $('aWA').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(inv), '_blank');
       $('aComp').onclick = () => U.compartir('Estaciona', inv, U.enlace(''));
@@ -83,7 +83,7 @@
         const uid = b.closest('[data-u]').dataset.u, ok = b.dataset.ap === '1';
         let motivo = null;
         if (!ok) { motivo = await U.pedirTexto('Motivo del rechazo', 'Ej: La foto de la cédula está borrosa / el RUT no coincide', 'Rechazar'); if (motivo == null) return; }
-        try { await Api.rpc('admin_resolver_verificacion', { p_id: uid, p_aprobar: ok, p_motivo: motivo }); Api.empujar(); toast(ok ? 'Aprobada ✅' : 'Rechazada'); vista('verificaciones'); } catch (er) { toast(er.message); }
+        try { await Api.rpc('admin_resolver_verificacion', { p_id: uid, p_aprobar: ok, p_motivo: motivo }); Api.empujar(); toast(ok ? 'Aprobada ✅' : 'Rechazada'); vista('verificaciones'); } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'admin'); toast(er.message); }
       };
     },
 
@@ -111,7 +111,7 @@
             const x = await Api.rpc('admin_conversacion', { p_conv: cv.dataset.conv });
             modal('<h2>Conversación denunciada</h2><p class="small muted">' + esc(x.a.nombre) + ' ↔ ' + esc(x.b.nombre) + '</p><div class="chat-msjs" style="max-height:60vh">' +
               (x.mensajes.length ? x.mensajes.map((m) => '<div class="burbuja' + (m.autor === x.a.id ? '' : ' mio') + '"><b class="small">' + esc(m.autor === x.a.id ? x.a.nombre : x.b.nombre) + '</b><br>' + esc(m.texto) + '<time>' + fecha(m.fecha) + ' ' + U.hora(m.fecha) + '</time></div>').join('') : '<p class="muted">Sin mensajes (se borran a los 30 días)</p>') + '</div>');
-          } catch (er) { toast(er.message); }
+          } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'admin'); toast(er.message); }
           return;
         }
         const b = e.target.closest('[data-ac]'); if (!b) return;
@@ -119,7 +119,7 @@
         if (ac === 'suspender' && !await confirmar('¿Suspender la cuenta denunciada?', 'Suspender', true)) return;
         const nota = ac === 'descartar' ? null : await U.pedirTexto('Nota de resolución (opcional)', 'Ej: Se suspendió por intento de estafa', 'Guardar');
         if (nota === null && ac !== 'descartar') return;
-        try { await Api.rpc('admin_resolver_denuncia', { p_id: id, p_accion: ac, p_nota: nota }); Api.empujar(); toast('Listo'); VISTAS.denuncias(C, 'abierta').then(() => U.ponerIconos(C)); } catch (er) { toast(er.message); }
+        try { await Api.rpc('admin_resolver_denuncia', { p_id: id, p_accion: ac, p_nota: nota }); Api.empujar(); toast('Listo'); VISTAS.denuncias(C, 'abierta').then(() => U.ponerIconos(C)); } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'admin'); toast(er.message); }
       };
     },
 
@@ -153,7 +153,7 @@
       $('uL').onchange = async (e) => {
         const s = e.target.closest('[data-prem]'); if (!s || s.value === '') return;
         const card = s.closest('[data-id]');
-        try { await Api.rpc('admin_premium', { p_id: card.dataset.id, p_dias: +s.value }); Api.empujar(); toast('Plan actualizado'); cargar(false); } catch (er) { toast(er.message); }
+        try { await Api.rpc('admin_premium', { p_id: card.dataset.id, p_dias: +s.value }); Api.empujar(); toast('Plan actualizado'); cargar(false); } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'admin'); toast(er.message); }
       };
       $('uL').onclick = async (e) => {
         const b = e.target.closest('[data-a]'); if (!b) return;
@@ -170,7 +170,7 @@
             await Api.funcion('eliminar_usuario', { id }); toast('Cuenta eliminada');
           }
           cargar(false);
-        } catch (er) { toast(er.message); }
+        } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'admin'); toast(er.message); }
       };
       await cargar(false);
     },
@@ -206,7 +206,7 @@
           if (b.dataset.a === 'borrar') { if (!await confirmar('¿Eliminar este estacionamiento y sus fotos?', 'Eliminar', true)) return; await Api.rpc('borrar_estacionamiento', { p_id: id }); Api.empujar(); }
           else await Api.rpc('admin_ocultar', { p_id: id, p_ocultar: b.dataset.a === 'ocultar' });
           toast('Listo'); g.Mapa.recargar(); cargar(false);
-        } catch (er) { toast(er.message); }
+        } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'admin'); toast(er.message); }
       };
       await cargar(false);
     },
@@ -245,7 +245,7 @@
       C.onclick = async (e) => {
         if (e.target.id === 'rgOk') {
           const p = {}; C.querySelectorAll('[data-r]').forEach((i) => { if (i.value !== '') p[i.dataset.r] = +i.value; });
-          try { await Api.rpc('admin_guardar_config', { p }); toast('Reglas guardadas'); } catch (er) { toast(er.message); }
+          try { await Api.rpc('admin_guardar_config', { p }); toast('Reglas guardadas'); } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'admin'); toast(er.message); }
           return;
         }
         if (await accionBD(e.target)) return;
@@ -258,12 +258,12 @@
             const priv = (await crypto.subtle.exportKey('jwk', k.privateKey)).d;
             await Api.rpc('admin_guardar_ajustes', { p: { vapid_public: pub, vapid_private: priv } });
             toast('Claves creadas. Activa las notificaciones en Más → Mi cuenta.'); ir('push');
-          } catch (er) { toast(er.message); }
+          } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'admin'); toast(er.message); }
           return;
         }
-        if (e.target.id === 'ajPing') { try { const r = await Api.funcion('ping'); toast('✅ Función "enviar" v' + r.version + (r.servicio ? ' lista' : ' sin clave de servidor')); } catch (er) { toast(er.message); } return; }
+        if (e.target.id === 'ajPing') { try { const r = await Api.funcion('ping'); toast('✅ Función "enviar" v' + r.version + (r.servicio ? ' lista' : ' sin clave de servidor')); } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'admin'); toast(er.message); } return; }
         if (e.target.id === 'ajYo') {
-          try { await U.activarPush(); await Api.rpc('admin_prueba_push'); const r = await Api.funcion('push'); toast('Push enviados: ' + (r.enviados || 0) + (r.error ? ' · ' + r.error : '')); } catch (er) { toast(er.message); }
+          try { await U.activarPush(); await Api.rpc('admin_prueba_push'); const r = await Api.funcion('push'); toast('Push enviados: ' + (r.enviados || 0) + (r.error ? ' · ' + r.error : '')); } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'admin'); toast(er.message); }
         }
       };
     }
