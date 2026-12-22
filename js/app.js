@@ -36,8 +36,9 @@
     const c = modal('<div class="center" style="margin-bottom:6px"><span class="logo-p" style="margin:0 auto 8px;width:52px;height:52px;font-size:30px;border-radius:16px" aria-hidden="true"></span>' +
       '<h2>' + esc(motivo || 'Bienvenido a Estaciona') + '</h2><p class="muted small">Arrienda o publica estacionamientos con personas verificadas.</p></div>' +
       '<div class="tabs" style="justify-content:center"><button data-t="in">Ingresar</button><button data-t="up">Crear cuenta</button></div>' +
-      '<form id="fIn"><label>Correo</label><input type="email" id="lEmail" autocomplete="email" required><label>Contraseña</label><input type="password" id="lClave" autocomplete="current-password" required minlength="6">' +
-      '<button class="btn block" style="margin-top:16px">Ingresar</button><p class="center small"><a href="#" id="lOlvide">¿Olvidaste tu contraseña?</a></p></form>' +
+      '<form id="fIn"><label>Correo</label><input type="email" id="lEmail" autocomplete="email" required><label>Contraseña de Estaciona</label><input type="password" id="lClave" autocomplete="current-password" required minlength="6">' +
+      '<button class="btn block" style="margin-top:16px">Ingresar</button><p class="center small"><a href="#" id="lOlvide">¿Olvidaste tu contraseña?</a></p>' +
+      '<p class="center small muted" id="lQuien">Estaciona es un servicio de <b>CodeFix</b> (Chile). Usa la contraseña de tu cuenta de aquí, no la de tu correo.<br><a href="#/legal" target="_blank">Términos y privacidad</a></p></form>' +
       '<form id="fUp" hidden><label>Tu nombre</label><input id="rNombre" autocomplete="name" required minlength="2" maxlength="60" placeholder="Ej: Camila Rojas">' +
       '<label>Correo</label><input type="email" id="rEmail" autocomplete="email" required><label>Contraseña (mínimo 6)</label><input type="password" id="rClave" autocomplete="new-password" required minlength="6">' +
       '<label class="check"><input type="checkbox" id="rAcepto" required> <span>Acepto los <a href="#/legal" target="_blank">términos y la política de privacidad</a>.</span></label>' +
