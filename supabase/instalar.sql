@@ -6213,6 +6213,7 @@ language sql stable security definer set search_path = '' as $$
     when 'garantias'     then public._cfx_usado_tabla('cfx_garantias', 'negocio', p_negocio)
     when 'ficha'         then public._cfx_usado_tabla('cfx_fichas', 'negocio', p_negocio) or public._cfx_usado_tabla('cfx_fichas_cfg', 'negocio', p_negocio)
     when 'arriendos'     then public._cfx_usado_tabla('cfx_arr_items', 'negocio', p_negocio) or public._cfx_usado_tabla('cfx_arriendos', 'negocio', p_negocio)
+                              or public._cfx_usado_tabla('cfx_arr_conf', 'negocio', p_negocio)  -- G216: solo escribió su contrato
     when 'ofertas'       then public._cfx_usado_tabla('cfx_ofertas', 'negocio', p_negocio)
     when 'tallas'        then public._cfx_usado_tabla('cfx_tallas_cfg', 'negocio', p_negocio)
     when 'giftcards'     then public._cfx_usado_tabla('cfx_giftcards', 'negocio', p_negocio)
@@ -14645,6 +14646,9 @@ begin
 end $$;
 revoke all on function public.cfx_contador_app(uuid, date) from public, anon, authenticated;
 do $$ begin perform public.cfx_modulos_fichas(array['destacar', 'acceso', 'descuentos', 'ganancias', 'tarifas', 'frecuentes', 'calendario', 'avisame', 'estudio', 'suscripciones', 'cierre_caja', 'promos', 'contador', 'ia', 'ficha', 'arriendos'], array['ganancias', 'calendario']); end $$;  -- G209 e: + 📅 arriendos mensuales (llega APAGADO; sin caja: queda en el arriendo)  -- G209 d: + 📋 ficha (llega APAGADO)  -- G198 #20: + 💵 caja (lo cobrado en efectivo se anota al cerrar)  -- G199: + 📣 promos (llega APAGADO) · G205 b: + 🧮 contador (llega APAGADO)
+-- G216 🙈 Una sola forma de arriendo mensual: queda el precio Mensual de la reserva (pago en línea, renovación y pago automático). 📅 arriendos y 🔁 suscripciones
+-- (Arriendos recurrentes) quedan ocultos de fábrica: no se borran, quien los tiene o los usó los sigue viendo. Josué los muestra en CM → 🧩 Módulos → 👁️ Mostrar.
+do $$ begin perform public.cfx_modulos_ocultos_fabrica(array['arriendos', 'suscripciones']); end $$;
 -- G210 🚀 Clasificación de fábrica de esta app (solo PROPUESTA: la aplica Josué con 🧹 en CM → 🧩 Módulos → 🚀 Lanzamientos; nada cambia solo).
 -- free = 🎁 gratis para todos · premio = ⭐ incluido en Premium · espera = se lanza uno a uno, en este orden (lo que trae plata y retiene primero).
 create or replace function public.cfx_modulos_plan_app() returns jsonb
