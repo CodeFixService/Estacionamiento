@@ -1,6 +1,6 @@
 {
-  "version": "2.111",
+  "version": "2.112",
   "bd": 105,
   "funcion": "1.6",
-  "notas": "✏️ Mejoras: una sola forma de arriendo mensual, la más completa."
+  "notas": "🔐 Ingreso más claro: dice de quién es la cuenta · 🐞 el botón Más de los socios ya no da error."
 }
