@@ -1,6 +1,6 @@
 {
-  "version": "2.110",
-  "bd": 104,
+  "version": "2.111",
+  "bd": 105,
   "funcion": "1.6",
-  "notas": "⚙️ Funcionamiento: la app abre más rápido · ✏️ Mejoras: módulos apagados en su propia pestaña."
+  "notas": "✏️ Mejoras: una sola forma de arriendo mensual, la más completa."
 }
