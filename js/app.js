@@ -1431,8 +1431,9 @@
   function registrarSW() {
     if (!('serviceWorker' in navigator) || location.protocol === 'file:') { buscarVersion(); return; }
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => { swReg = reg; reg.update().catch(() => {}); }).catch((e) => { if (navigator.onLine !== false && window.CFX_ERRORES) CFX_ERRORES.anotar('recurso', 'No se pudo instalar la app en el teléfono: ' + (e.message || e), 'sw.js'); });
-    let recargado = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!recargado) { recargado = true; location.reload(); } });
+    // Primera visita: el sw recién instalado toma la página, pero no hay versión vieja que cambiar. Recargar cerraba la ventana de crear cuenta.
+    let recargado = false, primera = !navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (primera) { primera = false; return; } if (!recargado) { recargado = true; location.reload(); } });
     buscarVersion();
     setInterval(buscarVersion, 10 * 60 * 1000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) buscarVersion(); });
