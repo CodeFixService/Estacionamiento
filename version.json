@@ -1,6 +1,6 @@
 {
-  "version": "2.112",
-  "bd": 105,
+  "version": "2.113",
+  "bd": 106,
   "funcion": "1.6",
-  "notas": "🔐 Ingreso más claro: dice de quién es la cuenta · 🐞 el botón Más de los socios ya no da error."
+  "notas": "🧠 Asistente: notas y recordatorios con aviso al celular."
 }
