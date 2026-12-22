@@ -1322,11 +1322,10 @@
     if (lg) { lg.querySelector('.logo-p').style.display = si ? 'none' : ''; lg.querySelector('b').textContent = si ? 'Administración' : 'Estaciona'; lg.querySelector('b').style.fontSize = si ? '17px' : ''; }
     document.querySelectorAll('#nav a[data-r0], #nav a[data-r]').forEach((b) => {
       const r0 = b.dataset.r0 || b.dataset.r; if (!NAV_ADMIN[r0] || (!si && !b.dataset.r0)) return;
-      if (!b.dataset.r0) { b.dataset.r0 = r0; b.dataset.h0 = b.getAttribute('href'); b.dataset.t0 = b.querySelector('small').textContent; b.dataset.i0 = b.querySelector('.i').innerHTML; }
-      const d = NAV_ADMIN[r0];
+      if (!b.dataset.r0) { b.dataset.r0 = r0; b.dataset.h0 = b.getAttribute('href'); b.dataset.t0 = b.querySelector('small').textContent; const i0 = b.querySelector('.i'); if (i0) b.dataset.i0 = i0.innerHTML; }
+      const d = NAV_ADMIN[r0], ic = b.querySelector('.i');  // G217: sin .i = el botón ⋯ Más que ya dibujó barra.js (G168): cambia solo a dónde lleva
       b.setAttribute('href', si ? d[0] : b.dataset.h0); b.dataset.r = si ? d[3] : r0;
-      b.querySelector('small').textContent = si ? d[2] : b.dataset.t0;
-      if (si) b.querySelector('.i').textContent = d[1]; else b.querySelector('.i').innerHTML = b.dataset.i0;
+      if (ic) { b.querySelector('small').textContent = si ? d[2] : b.dataset.t0; if (si) ic.textContent = d[1]; else ic.innerHTML = b.dataset.i0; }
       const bd = b.querySelector('.badge'); if (bd) bd.hidden = si;
     });
   }
