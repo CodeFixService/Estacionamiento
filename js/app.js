@@ -1483,6 +1483,7 @@
     router();
     registrarSW();
     await Api.refrescar();
+    conectarIA(); document.addEventListener('cuenta', conectarIA);
     cabecera();
     const a = Api.cuenta;
     if (a) {
@@ -1491,6 +1492,55 @@
       if (rutaActual && !/^\/?$/.test(rutaActual)) router();
     }
   }
+  // G220 🧠 El asistente aquí no anota ventas (los cobros salen solos de las reservas): cambia el estado de tus estacionamientos y guarda patentes.
+  let iaDe = null;
+  function conectarIA() {
+    const a = Api.cuenta, k = a ? a.id : ''; if (!window.CFX_IA || !window.CFX_IA.ejecutor || iaDe === k) return; iaDe = k;
+    if (!a || a.admin) { window.CFX_IA.ejecutor(null); return; }
+    let ests = [], pats = [], t0 = 0, cargado = false;
+    const cargar = async (ya) => { if (!ya && cargado && Date.now() - t0 < 60000) return; t0 = Date.now(); const r = await Promise.all([Api.rpc('mis_estacionamientos'), Api.rpc('mis_patentes')]); ests = (r[0] || []).filter((e) => e.estado !== 'oculto'); pats = r[1] || []; cargado = true; };
+    const EST = [['disponible', 'Disponible'], ['ocupado', 'Ocupado'], ['pausado', 'Pausado']], NOM = Object.fromEntries(EST);
+    const PAT = /^(?:[A-Z]{4}\d{2}|[A-Z]{2}\d{4}|[A-Z]{3}\d{2,3}|[A-Z]{2}\d{3})$/, limpia = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const nomE = (id) => (ests.find((e) => e.id === id) || {}).titulo || 'Estacionamiento';
+    const poner = async (id, estado) => { await Api.rpc('estado_estacionamiento', { p_id: id, p_estado: estado }); const e = ests.find((x) => x.id === id); if (e) e.estado = estado; try { g.Mapa.recargar(); } catch (x) { /* sin mapa a la vista */ } };
+    window.CFX_IA.ejecutor({ preparar: () => cargar(false),
+      preguntas: [['¿Cuánto gané este mes?', 'Lo que entró por tus reservas'], ['¿Cuánto va a entrar la próxima semana?', 'Predicción']],
+      no: { venta: 'Aquí no hay ventas que anotar: cada reserva pagada se suma sola. Pregúntame "¿cuánto gané este mes?".', gasto: 'En esta app no se anotan gastos.', fiado: 'En esta app no hay fiados.', abono: 'Los pagos de tus reservas se registran solos en cada arriendo.' },
+      propias: [
+        { k: 'estado', ico: '🅿️', t: 'Cambiar estado', ej: 'pausa mi estacionamiento',
+          leer: (T, n, A) => {
+            const m = n.match(/^(?:porfa |por favor |oye |quiero |necesito )*(pausar?|pon(?:er|me)?|deja(?:r|me)?|marca(?:r|me)?|cambia(?:r|me)?|activa(?:r|me)?|reactiva(?:r)?|abre|abrir|cierra|cerrar|libera(?:r)?|desocupa(?:r)?|ocupa(?:r)?)\b/); if (!m) return null;
+            const v = m[1], con = n.match(/\b(disponible|libre|activo|abierto|desocupado|ocupado|usado|lleno|pausado|en pausa|cerrado)\b/), w = con ? con[1] : '';
+            const e = /^(disponible|libre|activo|abierto|desocupado)$/.test(w) ? 'disponible' : /^(ocupado|usado|lleno)$/.test(w) ? 'ocupado' : w ? 'pausado' : /^(paus|cierr|cerrar)/.test(v) ? 'pausado' : /^ocupa/.test(v) ? 'ocupado' : /^(activa|reactiva|abr|libera|desocupa)/.test(v) ? 'disponible' : '';
+            const resto = n.slice(m[0].length).replace(w ? new RegExp('\\b' + w + '\\b') : /$^/, ' ').replace(/\b(estacionamientos?|estado|publicacion|como|mi|mis|el|la|del|de|en|a|por hoy|hoy|ahora|porfa|por favor)\b/g, ' ').replace(/\s+/g, ' ').trim();
+            const r = resto ? A.producto(resto, ests.map((x) => ({ id: x.id, nombre: x.titulo }))) : {}, dijo = /\b(estacionamiento|publicacion)/.test(n);
+            if (!e && !/\bestado\b/.test(n)) return null;                                              // "cambia el precio del estacionamiento" no es esto
+            if (resto ? !r.ok && (!r.ops || r.lejos) : !dijo) return null;                              // ni "abre la caja" ni "activa el descuento del estacionamiento"
+            if (/\b(manana|pasado manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo|a las \d)/.test(n)) return { dice: 'El cambio de estado es para ahora. Para otro día usa ☰ Más → Cerrar fechas.' };
+            if (!cargado) return { dice: 'No pude cargar tus estacionamientos. Revisa tu conexión e intenta de nuevo.' };
+            if (!ests.length) return { dice: 'Todavía no tienes estacionamientos publicados.' };
+            const uno = r.ok ? r.ok.id : !resto && ests.length === 1 ? ests[0].id : '';
+            return { campos: [{ k: 'est', t: 'Estacionamiento', tipo: 'lista', ops: ests.map((x) => [x.id, x.titulo + ' · ' + NOM[x.estado]]), v: uno, falta: 'Elige cuál estacionamiento' }, { k: 'estado', t: 'Queda', tipo: 'lista', ops: EST, v: e, falta: 'Elige cómo queda' }] };
+          },
+          resumen: (v) => nomE(v.est) + ' → ' + (NOM[v.estado] || '…'),
+          hacer: async (v) => { await cargar(true); const e = ests.find((x) => x.id === v.est); if (!e) throw new Error('Ese estacionamiento ya no está'); const antes = e.estado; await poner(v.est, v.estado); return { antes }; },
+          deshacer: (v, r) => poner(v.est, r.antes) },
+        { k: 'patente', ico: '🔢', t: 'Guardar patente', ej: 'guarda la patente ABCD12',
+          leer: (T, n) => {
+            if (!/^(?:porfa |por favor |oye |quiero )*(?:guarda|guardar|guardame|agrega|agregar|anota|anotar|registra|registrar|nueva)\b.*\bpatentes?\b/.test(n)) return null;
+            const L = (T.toUpperCase().match(/\b(?:[A-Z]{4}[ .·-]?\d{2}|[A-Z]{2}[ .·-]?[A-Z]{2}[ .·-]?\d{2}|[A-Z]{2}[ .·-]?\d{4}|[A-Z]{3}[ .·-]?\d{2,3})\b/g) || []).map(limpia).filter((x) => PAT.test(x));
+            if (new Set(L).size > 1) return { dice: 'Escuché dos patentes. Dímelas de a una.' };
+            const al = T.match(/\b(?:del?|de la|para el|para la|mi)\s+((?:auto|moto|camioneta|furg[oó]n|jeep)(?:\s+(?!patente)[\p{L}]+){0,3})\s*$/iu);
+            return { campos: [{ k: 'pat', t: 'Patente', tipo: 'texto', max: 10, v: L[0] || '', falta: 'Escribe la patente', ok: (x) => (PAT.test(limpia(x)) ? '' : 'Revisa la patente (ej.: ABCD12)') }, { k: 'alias', t: 'Nombre del auto', tipo: 'texto', max: 40, v: al ? al[1] : '', opcional: true }] };
+          },
+          resumen: (v) => 'Patente ' + limpia(v.pat) + (v.alias ? ' · ' + v.alias : ''),
+          hacer: async (v) => { const p = limpia(v.pat); pats = await Api.rpc('mis_patentes'); const ya = pats.find((x) => limpia(x.patente) === p); if (ya && !v.alias) return { ya: ya.alias || '' };
+            pats = await Api.rpc('guardar_patente', { p_patente: p, p_alias: v.alias || '' }); return ya ? { ya: ya.alias || '' } : {}; },
+          deshacer: async (v, r) => { const p = limpia(v.pat); if (r.ya != null) { pats = await Api.rpc('guardar_patente', { p_patente: p, p_alias: r.ya }); return; }
+            pats = await Api.rpc('mis_patentes'); const x = pats.find((y) => limpia(y.patente) === p); if (x) pats = await Api.rpc('borrar_patente', { p_id: x.id }); } }
+      ] });
+  }
+
   g.App = { vCuenta, actualizarAhora, mayor, router, contadores, fallo, pedirLogin, denunciar, MODAL, ESTADO_EST, precioTxt, planTxt };
   if (window.CFX_LISTO) CFX_LISTO(iniciar); else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })(window);

@@ -93,5 +93,6 @@ Fichas en cfx_modulos_registro (bloque G195 al final de instalar.sql: cfx_modulo
 - Opción nueva de un módulo → ponerle su candado igual. ✕ de la demo redonda (núcleo). Prueba: centromando/pruebas/g215b.js
 - 🪶 G213 (2.110 · bd 104 · núcleo 4.20 · bd y función sin cambio): los archivos del núcleo en `js/` van REDUCIDOS: se editan solo en centromando/nucleo/ y se sincronizan. Todos los `<script src>` con defer + fetchpriority="high" (los pone sincronizar.py); lo que necesita todo cargado → CFX_LISTO(f). Detalle: SaaS/docs/CADENA-G213.md.
 - G218 🧠 (2.113 · bd 106 · núcleo 4.23) notas y recordatorios (abren #/avisos); sin ventas. Prueba: SaaS/pruebas/g218e.js.
+- G220 🧠 (2.115 · núcleo 4.25) js/app.js `conectarIA`: cambia el estado de tus estacionamientos y guarda patentes, con deshacer; ventas no (los cobros salen de las reservas). Prueba: SaaS/pruebas/g220b.js.
 - G217 🧹 (2.112 · bd 105 · núcleo 4.22 · función sin cambio) `navAdmin` ya no da error al entrar un socio · ingreso más claro. Pruebas: SaaS/pruebas/g217p1.js y g217p5.js.
 - G216 🙈 (2.111 · bd 105 · núcleo 4.21 · función sin cambio) Módulos ocultos de fábrica: arriendos y suscripciones; el arriendo mensual es el precio Mensual de la reserva. supabase/instalar.sql → cfx_modulos_ocultos_fabrica. Quien los tiene o usó los sigue viendo; se muestran en CM → 🧩 Módulos → 👁️. Prueba: SaaS/pruebas/g216p3.js.
