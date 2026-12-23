@@ -553,6 +553,11 @@ create or replace function public.borrar_estacionamiento(p_id uuid) returns void
 language plpgsql security definer set search_path = public as $$
 declare yo public.perfiles := public._yo();
 begin
+  -- G226 2/6: borrarlo se llevaba en cascada las reservas pagadas y lo que se debía devolver a quien arrendó.
+  if not coalesce(yo.es_admin, false) and exists (select 1 from public.arriendos where estacionamiento = p_id and dueno = yo.id
+      and (estado in ('por_pagar', 'en_revision', 'aceptado') or pago_estado = 'devolver' or (pago_estado = 'saldo' and saldo_hasta > now()))) then
+    raise exception 'Tiene reservas activas, devoluciones o saldos a favor pendientes. Ciérralos primero; mientras tanto puedes pausarlo para no recibir más';
+  end if;
   delete from public.estacionamientos where id = p_id and (dueno = yo.id or yo.es_admin);
 end $$;
 
@@ -1359,6 +1364,19 @@ drop function if exists public.solicitar_arriendo(uuid, text, timestamptz, int, 
 create or replace function public._unidad(m text) returns interval language sql immutable as $$
   select case m when 'hora' then interval '1 hour' when 'dia' then interval '1 day' else interval '1 month' end
 $$;
+-- G226 2/6: días y meses se suman en hora de Chile (en UTC, fin de mes perdía un día y el cambio de horario corría 1 hora).
+create or replace function public._mas(p_t timestamptz, p_mod text, p_n int) returns timestamptz language sql stable as $$
+  select case p_mod when 'hora' then p_t + interval '1 hour' * p_n
+    else ((p_t at time zone 'America/Santiago') + public._unidad(p_mod) * p_n) at time zone 'America/Santiago' end
+$$;
+-- Hasta cuándo queda una reserva si se alarga p_n: los meses se cuentan desde el inicio (31 ene → 28 feb → 31 mar).
+create or replace function public._fin_mas(a public.arriendos, p_n int) returns timestamptz language sql stable as $$
+  select case when p_n = 0 then a.fin when a.modalidad = 'mes' and a.fin = public._mas(a.inicio, 'mes', a.cantidad) then public._mas(a.inicio, 'mes', a.cantidad + p_n)
+    else public._mas(a.fin, a.modalidad, p_n) end
+$$;
+-- De a una por lugar: dos personas a la vez pasaban la revisión de "horario ocupado".
+create or replace function public._turno(p_est uuid) returns void language sql as $$ select pg_advisory_xact_lock(hashtextextended('est:' || p_est, 0)) $$;
+revoke all on function public._mas(timestamptz, text, int), public._fin_mas(public.arriendos, int), public._turno(uuid) from public, anon, authenticated;
 create or replace function public._patente(t text) returns text
 language plpgsql immutable as $$
 declare p text := upper(regexp_replace(coalesce(t, ''), '[^A-Za-z0-9]', '', 'g'));
@@ -1369,7 +1387,7 @@ begin
 end $$;
 create or replace function public.solicitar_arriendo(p_id uuid, p_modalidad text, p_inicio timestamptz, p_cantidad int, p_nota text, p_patente text default null) returns uuid
 language plpgsql security definer set search_path = public as $$
-declare yo public.perfiles := public._yo(); e public.estacionamientos; nid uuid; precio int; unidad interval; v_fin timestamptz;
+declare yo public.perfiles := public._yo(); e public.estacionamientos; nid uuid; precio int; v_fin timestamptz;
   v_total int; v_pagar int; lk public.links_pago; v_saldo int := 0; max_c int; v_pat text := public._patente(p_patente);
 begin
   perform public.liberar_vencidas();
@@ -1380,12 +1398,12 @@ begin
   if not public._reservable(e) then raise exception 'Este estacionamiento no está recibiendo reservas por ahora'; end if;
   precio := case p_modalidad when 'hora' then e.precio_hora when 'dia' then e.precio_dia when 'mes' then e.precio_mes end;
   if coalesce(precio, 0) <= 0 then raise exception 'Este estacionamiento no se arrienda de esa forma'; end if;
-  unidad := case p_modalidad when 'hora' then interval '1 hour' when 'dia' then interval '1 day' else interval '1 month' end;
   max_c := case p_modalidad when 'hora' then 24 when 'dia' then 31 else 12 end;
   if p_cantidad is null or p_cantidad < 1 or p_cantidad > max_c then raise exception 'Cantidad no válida (máximo %)', max_c; end if;
   if p_inicio is null or p_inicio < now() - interval '15 minutes' then raise exception 'Elige una fecha y hora desde ahora en adelante'; end if;
   if p_inicio > now() + interval '180 days' then raise exception 'Puedes reservar con hasta 180 días de anticipación'; end if;
-  v_fin := p_inicio + unidad * p_cantidad;
+  v_fin := public._mas(p_inicio, p_modalidad, p_cantidad);
+  perform public._turno(p_id);
   if exists (select 1 from public.bloqueos where (quien = e.dueno and bloqueado = yo.id) or (quien = yo.id and bloqueado = e.dueno)) then
     raise exception 'No puedes contactar a esta persona';
   end if;
@@ -1396,7 +1414,7 @@ begin
     raise exception 'Tu plan permite % arriendo(s) a la vez. Hazte Premium para tener más.', public._lim(yo, 'arrendar');
   end if;
   if exists (select 1 from public.arriendos a where a.estacionamiento = p_id and a.estado in ('por_pagar', 'en_revision', 'aceptado')
-      and tstzrange(a.inicio, a.fin + public._unidad(a.modalidad) * coalesce(a.ext_cantidad, 0)) && tstzrange(p_inicio, v_fin)) then
+      and tstzrange(a.inicio, public._fin_mas(a, coalesce(a.ext_cantidad, 0))) && tstzrange(p_inicio, v_fin)) then
     raise exception 'Ese horario ya está reservado. Elige otro.';
   end if;
   -- G104 📅 días cerrados por el dueño (módulo)
@@ -1513,9 +1531,8 @@ begin
     perform public._notificar(otro, '🚫 Reserva cancelada', yo.nombre || ' canceló "' || t || '". ' || txt, '#/reservas');
   elsif p_accion = 'finalizar' and a.estado = 'aceptado' then
     -- G84: terminar antes → se devuelve la parte pagada de las horas/días/meses completos que no se usaron.
-    u := public._unidad(a.modalidad);
     if now() >= a.inicio and a.pago_estado = 'pagado' and pagado > 0 then
-      while libres < a.cantidad and now() + u * (libres + 1) <= a.fin loop libres := libres + 1; end loop;
+      while libres < a.cantidad and public._mas(now(), a.modalidad, libres + 1) <= a.fin loop libres := libres + 1; end loop;
       dev := round(pagado::numeric * libres / greatest(a.cantidad, 1))::int;
     end if;
     update public.arriendos set estado = 'finalizado', actualizado = now(),
@@ -1546,7 +1563,7 @@ end $$;
 -- =====================================================================
 create or replace function public.pedir_extension(p_id uuid, p_cantidad int, p_ruta text default null) returns void
 language plpgsql security definer set search_path = public as $$
-declare yo public.perfiles := public._yo(); a public.arriendos; u interval; max_c int; extra int; t text;
+declare yo public.perfiles := public._yo(); a public.arriendos; max_c int; extra int; t text;
 begin
   select * into a from public.arriendos where id = p_id for update;
   if not found or a.arrendatario <> yo.id then raise exception 'Reserva no encontrada'; end if;
@@ -1560,13 +1577,13 @@ begin
     return;
   end if;
   if a.ext_cantidad is not null then raise exception 'Ya pediste más tiempo: espera la respuesta del dueño'; end if;
-  u := public._unidad(a.modalidad);
+  perform public._turno(a.estacionamiento);
   max_c := case a.modalidad when 'hora' then 24 when 'dia' then 31 else 12 end;
   if p_cantidad < 1 or a.cantidad + p_cantidad > max_c then raise exception 'Cantidad no válida (máximo % en total)', max_c; end if;
   if p_ruta is not null and p_ruta !~ ('^' || yo.id || '/[A-Za-z0-9._-]+$') then raise exception 'Sube la foto del comprobante'; end if;
   if exists (select 1 from public.arriendos o where o.estacionamiento = a.estacionamiento and o.id <> a.id
       and o.estado in ('por_pagar', 'en_revision', 'aceptado')
-      and tstzrange(o.inicio, o.fin + public._unidad(o.modalidad) * coalesce(o.ext_cantidad, 0)) && tstzrange(a.fin, a.fin + u * p_cantidad)) then
+      and tstzrange(o.inicio, public._fin_mas(o, coalesce(o.ext_cantidad, 0))) && tstzrange(a.fin, public._fin_mas(a, p_cantidad))) then
     raise exception 'Ese horario ya lo reservó otra persona. Prueba con menos tiempo.';
   end if;
   extra := round(a.total::numeric / greatest(a.cantidad, 1))::int * p_cantidad;
@@ -1580,7 +1597,7 @@ end $$;
 
 create or replace function public.responder_extension(p_id uuid, p_aceptar boolean) returns void
 language plpgsql security definer set search_path = public as $$
-declare yo public.perfiles := public._yo(); a public.arriendos; u interval; t text;
+declare yo public.perfiles := public._yo(); a public.arriendos; t text;
 begin
   select * into a from public.arriendos where id = p_id for update;
   if not found or a.dueno <> yo.id then raise exception 'Reserva no encontrada'; end if;
@@ -1588,13 +1605,13 @@ begin
   select titulo into t from public.estacionamientos where id = a.estacionamiento;
   if p_aceptar then
     if a.estado <> 'aceptado' then raise exception 'Esta reserva ya terminó'; end if;
-    u := public._unidad(a.modalidad);
+    perform public._turno(a.estacionamiento);
     if exists (select 1 from public.arriendos o where o.estacionamiento = a.estacionamiento and o.id <> a.id
         and o.estado in ('por_pagar', 'en_revision', 'aceptado')
-        and tstzrange(o.inicio, o.fin) && tstzrange(a.fin, a.fin + u * a.ext_cantidad)) then
+        and tstzrange(o.inicio, o.fin) && tstzrange(a.fin, public._fin_mas(a, a.ext_cantidad))) then
       raise exception 'Ese horario ya está reservado por otra persona';
     end if;
-    update public.arriendos set fin = a.fin + u * a.ext_cantidad, cantidad = a.cantidad + a.ext_cantidad, total = a.total + a.ext_monto,
+    update public.arriendos set fin = public._fin_mas(a, a.ext_cantidad), cantidad = a.cantidad + a.ext_cantidad, total = a.total + a.ext_monto,
       monto_pagar = a.monto_pagar + case when a.ext_comprobante is not null then a.ext_monto else 0 end,
       ext_cantidad = null, ext_monto = null, ext_at = null, actualizado = now() where id = p_id;
     perform public._notificar(a.arrendatario, '✅ Tienes más tiempo', 'El dueño de "' || t || '" aceptó extender tu reserva', '#/r/' || p_id);
@@ -1646,9 +1663,10 @@ begin
   update public.arriendos set renovar = false where renovar and estado = 'aceptado' and renovar_para = fin and ext_cantidad is null and not public._auto_activo(id);
   for a in select * from public.arriendos where estado = 'aceptado' and modalidad = 'mes' and renovar and fin > now() and fin - now() <= interval '5 days'
       and ext_cantidad is null and renovar_para is distinct from fin for update skip locked loop
+    perform public._turno(a.estacionamiento);
     select titulo into t from public.estacionamientos where id = a.estacionamiento;
     if exists (select 1 from public.arriendos o where o.estacionamiento = a.estacionamiento and o.id <> a.id and o.estado in ('por_pagar', 'en_revision', 'aceptado')
-        and tstzrange(o.inicio, o.fin + public._unidad(o.modalidad) * coalesce(o.ext_cantidad, 0)) && tstzrange(a.fin, a.fin + interval '1 month')) then
+        and tstzrange(o.inicio, public._fin_mas(o, coalesce(o.ext_cantidad, 0))) && tstzrange(a.fin, public._fin_mas(a, 1))) then
       if public._auto_activo(a.id) then perform public.cfx_mp_neg_sub_cancelar('auto:' || a.id); end if;
       update public.arriendos set renovar = false, renovar_para = a.fin where id = a.id;
       perform public._notificar(a.arrendatario, '🔁 No se pudo renovar', 'El mes siguiente de "' || t || '" ya está reservado. Tu arriendo termina el ' || to_char(a.fin at time zone 'America/Santiago', 'DD-MM'), '#/r/' || a.id);
@@ -1788,7 +1806,7 @@ begin
       'auto', case when a.modalidad = 'mes' then public.cfx_mp_neg_sub_ver('auto:' || a.id) end,  -- G106 ⚡ pago automático
       'auto_ok', a.modalidad = 'mes' and a.arrendatario = me and a.estado = 'aceptado' and a.fin > now() and public.cfx_mp_neg_mp(a.dueno),  -- G107: la tarjeta automática es solo con MP
       'ext', case when a.ext_cantidad is not null and a.estado = 'aceptado' then jsonb_build_object('cantidad', a.ext_cantidad, 'monto', a.ext_monto,
-        'comprobante', a.ext_comprobante, 'hasta', a.fin + public._unidad(a.modalidad) * a.ext_cantidad, 'auto', a.renovar and a.renovar_para = a.fin,
+        'comprobante', a.ext_comprobante, 'hasta', public._fin_mas(a, a.ext_cantidad), 'auto', a.renovar and a.renovar_para = a.fin,
         'pago', case when a.arrendatario = me then (select jsonb_build_object('url', l.url, 'texto', l.texto) from public.links_pago l
           where l.dueno = a.dueno and l.tipo = 'arriendo' and l.activo order by l.slot limit 1) end) end,
       'orden', case a.estado when 'en_revision' then 0 when 'por_pagar' then 1 when 'pendiente' then 1 when 'aceptado' then 2 else 3 end,
@@ -1946,12 +1964,12 @@ begin
       from public.arriendos a join public.estacionamientos e on e.id = a.estacionamiento
       where a.pago_estado = 'devolver' and a.devolver_desde < now() - make_interval(days => greatest(public._cfg('dias_devolucion'), 1))), '[]'),
     'ingresos_mes', (select coalesce(sum(monto), 0) from public.pagos where estado = 'aprobado'
-      and date_trunc('month', coalesce(resuelto, creado)) = date_trunc('month', now()) and coalesce(resuelto, creado) >= public.cfx_ingresos_desde()),
+      and date_trunc('month', coalesce(resuelto, creado), 'America/Santiago') = date_trunc('month', now(), 'America/Santiago') and coalesce(resuelto, creado) >= public.cfx_ingresos_desde()),
     'keys_libres', (select count(*) from public.licencias where canjeada_por is null and not revocada),
     'version_bd', (select valor #>> '{}' from public.config where clave = 'version_bd'),
     'registros', coalesce((select jsonb_agg(jsonb_build_object('d', d, 'n', n) order by d) from (
-      select g::date d, (select count(*) from public.perfiles where creado::date = g::date) n
-      from generate_series(current_date - 13, current_date, interval '1 day') g) q), '[]'),
+      select g::date d, (select count(*) from public.perfiles where (creado at time zone 'America/Santiago')::date = g::date) n
+      from generate_series((now() at time zone 'America/Santiago')::date - 13, (now() at time zone 'America/Santiago')::date, interval '1 day') g) q), '[]'),
     'comunas', coalesce((select jsonb_agg(jsonb_build_object('c', comuna, 'n', n)) from (
       select coalesce(comuna, 'Sin comuna') comuna, count(*) n from public.estacionamientos group by 1 order by 2 desc limit 6) q), '[]'),
     'tablas', coalesce((select jsonb_agg(jsonb_build_object('t', c.relname, 'b', pg_total_relation_size(c.oid), 'n', greatest(c.reltuples, 0)::bigint)
@@ -2640,6 +2658,7 @@ begin
   if coalesce(length(p_comprobante), 0) < 200 then raise exception 'Sube la foto del comprobante'; end if;
   if cup is not null and p_producto is not null then perform public.cfx_modulo_precio_neg(p_producto, public.cfx_negocio_cuenta((y ->> 'id')::uuid), cup);  -- G195: cupón de módulos
   elsif cup is not null then perform public.cfx_cupon_ver(cup); end if;
+  perform pg_advisory_xact_lock(hashtextextended('cfx-pago:' || (y ->> 'id'), 0));  -- G226 2/6: dos toques a la vez dejaban 2 pagos
   if exists (select 1 from public.cfx_pagos where cuenta = (y ->> 'id')::uuid and estado = 'pendiente' and medio not in ('mp', 'flow')) then raise exception 'Ya tienes un pago en revisión. Te avisamos apenas se apruebe.'; end if;
   if (select count(*) from public.cfx_pagos where cuenta = (y ->> 'id')::uuid and creado > now() - interval '1 day' and medio not in ('mp', 'flow')) >= 5 then raise exception 'Demasiados intentos hoy. Escribe a soporte.'; end if;
   insert into public.cfx_pagos (cuenta, email, nombre, rol, periodo, monto, medio, nota, comprobante, cupon, meses, producto)
@@ -3917,7 +3936,7 @@ declare c public.cfx_cupones; y jsonb;
 begin
   if auth.uid() is null then raise exception 'Inicia sesión'; end if;
   select * into c from public.cfx_cupones where codigo = upper(trim(coalesce(p_codigo, '')));
-  if c.codigo is null or not c.activo or (c.vence is not null and c.vence < current_date) or (c.usos_max is not null and c.usos >= c.usos_max) then
+  if c.codigo is null or not c.activo or (c.vence is not null and c.vence < (now() at time zone 'America/Santiago')::date) or (c.usos_max is not null and c.usos >= c.usos_max) then
     raise exception 'Cupón no válido o vencido';
   end if;
   if c.primera then
@@ -4085,11 +4104,12 @@ language plpgsql stable security definer set search_path = '' as $$
 declare n int := greatest(1, least(coalesce(p_meses, 6), 24));
 begin
   perform public.cfx_es_admin();
-  return (select jsonb_agg(jsonb_build_object('mes', to_char(m, 'YYYY-MM'),
-      'cuentas', (select count(*) from auth.users u where u.created_at >= m and u.created_at < m + interval '1 month'),
-      'pagos', (select count(*) from public.cfx_pagos p where p.estado = 'aprobado' and p.creado >= m and p.creado < m + interval '1 month' and p.creado >= public.cfx_ingresos_desde()),
-      'ingresos', (select coalesce(sum(p.monto), 0) from public.cfx_pagos p where p.estado = 'aprobado' and p.creado >= m and p.creado < m + interval '1 month' and p.creado >= public.cfx_ingresos_desde())) order by m)
-    from generate_series(date_trunc('month', now()) - make_interval(months => n - 1), date_trunc('month', now()), interval '1 month') m);
+  return (select jsonb_agg(jsonb_build_object('mes', to_char(l, 'YYYY-MM'),
+      'cuentas', (select count(*) from auth.users u where u.created_at >= m and u.created_at < f),
+      'pagos', (select count(*) from public.cfx_pagos p where p.estado = 'aprobado' and p.creado >= m and p.creado < f and p.creado >= public.cfx_ingresos_desde()),
+      'ingresos', (select coalesce(sum(p.monto), 0) from public.cfx_pagos p where p.estado = 'aprobado' and p.creado >= m and p.creado < f and p.creado >= public.cfx_ingresos_desde())) order by m)
+    from generate_series(date_trunc('month', now() at time zone 'America/Santiago') - make_interval(months => n - 1), date_trunc('month', now() at time zone 'America/Santiago'), interval '1 month') l,
+      lateral (select l at time zone 'America/Santiago' m, (l + interval '1 month') at time zone 'America/Santiago' f) z);
 end $$;
 revoke all on function public.cfx_series(int) from public, anon;
 grant execute on function public.cfx_series(int) to authenticated;
@@ -6875,6 +6895,7 @@ declare n uuid := public.cfx_negocio_cuenta(auth.uid()); c public.cfx_modulos_cu
 begin
   if n is null or public.cfx_negocio_dueno(n) is distinct from auth.uid() then raise exception 'Solo el dueño del negocio'; end if;
   if not public.cfx_venta_item_ok(coalesce(p_item, '')) then raise exception 'Elige un módulo'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('cfx-cupon:' || upper(trim(coalesce(p_codigo, ''))), 0));  -- G226 2/6: dos toques a la vez lo usaban 2 veces
   c := public.cfx_modulo_cupon(p_codigo, p_item, n);
   if c.tipo = 'pct' then return jsonb_build_object('ok', false, 'tipo', 'pct', 'pct', c.valor, 'codigo', c.codigo); end if;
   perform set_config('cfx.motivo', '🏷️ cupón ' || c.codigo, true);
@@ -8023,7 +8044,7 @@ language plpgsql stable security definer set search_path = '' as $$
 begin
   if not public.cfx_fid_ok(p_negocio, 'cupones') then return null; end if;
   return (select c.porcentaje from public.cfx_descuentos c
-          where c.owner_id = p_negocio and c.codigo = public.cfx_desc_codigo(p_codigo) and c.activo and (c.hasta is null or c.hasta >= current_date));
+          where c.owner_id = p_negocio and c.codigo = public.cfx_desc_codigo(p_codigo) and c.activo and (c.hasta is null or c.hasta >= (now() at time zone 'America/Santiago')::date));
 end $$;
 
 -- Suma un uso (la app la llama cuando el pedido ya quedó guardado).
@@ -11988,7 +12009,7 @@ begin
   return jsonb_build_object('activo', (y ->> 'modulo')::boolean,
     'lista', (select coalesce(jsonb_agg(public.cfx_giftcard_json(g) order by g.created_at desc), '[]') from
       (select * from public.cfx_giftcards where negocio = n order by created_at desc limit 100) g),
-    'vendido_mes', (select coalesce(sum(monto), 0) from public.cfx_giftcards where negocio = n and not anulada and created_at >= date_trunc('month', now())),
+    'vendido_mes', (select coalesce(sum(monto), 0) from public.cfx_giftcards where negocio = n and not anulada and created_at >= date_trunc('month', now(), 'America/Santiago')),
     'saldo', (select coalesce(sum(saldo), 0) from public.cfx_giftcards where negocio = n and not anulada and vence >= public._cfx_gc_hoy()));
 end $$;
 
@@ -12797,6 +12818,8 @@ begin
   if e.estado = p_estado then return public.cfx_encargo_json(e) || jsonb_build_object('avisado', false); end if;
   if p_estado = 'anulado' and not coalesce((y ->> 'dueno')::boolean, false) then raise exception 'Solo el dueño anula (devuelve el abono)'; end if;
   if coalesce(p_cobro, 0) < 0 then raise exception 'Monto no válido'; end if;
+  if p_estado = 'entregado' and e.precio is not null and coalesce(p_cobro, 0) > greatest(0, e.precio - (e.abono - e.devuelto) - e.pagado) then  -- G226 2/6: igual que al abonar
+    raise exception 'Con eso pasa del precio ($%)', e.precio; end if;
   if p_estado = 'anulado' then dev := e.abono - e.devuelto; end if;
   update public.cfx_encargos set estado = p_estado, updated_at = now(),
     devuelto = devuelto + dev,
@@ -13065,7 +13088,7 @@ language sql immutable set search_path = '' as $$ select right(regexp_replace(co
 create or replace function public.cfx_garantia_json(g public.cfx_garantias, p_privado boolean default true) returns jsonb
 language sql stable set search_path = '' as $$
   select jsonb_build_object('que', g.que, 'cubre', g.cubre, 'detalle', g.detalle, 'meses', g.meses, 'desde', g.desde, 'hasta', g.hasta,
-    'dias', g.hasta - current_date, 'reclamo', g.reclamo, 'reclamo_nota', g.reclamo_nota, 'reclamo_at', g.reclamo_at, 'respuesta', g.respuesta,
+    'dias', g.hasta - (now() at time zone 'America/Santiago')::date, 'reclamo', g.reclamo, 'reclamo_nota', g.reclamo_nota, 'reclamo_at', g.reclamo_at, 'respuesta', g.respuesta,
     'resuelto_at', g.resuelto_at, 'nombre', case when p_privado then g.nombre else split_part(g.nombre, ' ', 1) end)
   || case when p_privado then jsonb_build_object('id', g.id, 'ref_tipo', g.ref_tipo, 'ref_id', g.ref_id, 'telefono', g.telefono, 'token', g.token,
        'con_cuenta', g.cliente_uid is not null, 'created_at', g.created_at) else '{}'::jsonb end
@@ -13080,9 +13103,9 @@ begin
   n := (y ->> 'negocio')::uuid;
   if not public._cfx_loc_mod('garantias', n) then return jsonb_build_object('activo', false, 'lista', '[]'::jsonb); end if;
   return jsonb_build_object('activo', true, 'dueno', coalesce((y ->> 'dueno')::boolean, false),
-    'cuenta', (select jsonb_build_object('vigentes', count(*) filter (where hasta >= current_date), 'vencen', count(*) filter (where hasta between current_date and current_date + 30),
+    'cuenta', (select jsonb_build_object('vigentes', count(*) filter (where hasta >= (now() at time zone 'America/Santiago')::date), 'vencen', count(*) filter (where hasta between (now() at time zone 'America/Santiago')::date and (now() at time zone 'America/Santiago')::date + 30),
                  'reclamos', count(*) filter (where reclamo = 'abierto')) from public.cfx_garantias where negocio = n),
-    'lista', (select coalesce(jsonb_agg(public.cfx_garantia_json(g) order by (g.reclamo = 'abierto') desc, (g.hasta < current_date), g.hasta), '[]')
+    'lista', (select coalesce(jsonb_agg(public.cfx_garantia_json(g) order by (g.reclamo = 'abierto') desc, (g.hasta < (now() at time zone 'America/Santiago')::date), g.hasta), '[]')
               from (select * from public.cfx_garantias where negocio = n order by (reclamo = 'abierto') desc, created_at desc limit 500) g));
 end $$;
 
@@ -13118,7 +13141,7 @@ begin
   d := nullif(p ->> 'desde', '')::date;
   if gid is null then
     if (select count(*) from public.cfx_garantias where negocio = n) >= 20000 then raise exception 'Llegaste al máximo de 20.000 garantías'; end if;
-    d := coalesce(d, current_date);
+    d := coalesce(d, (now() at time zone 'America/Santiago')::date);
     insert into public.cfx_garantias (negocio, ref_tipo, ref_id, cliente_uid, nombre, telefono, tel_norm, que, cubre, detalle, meses, desde, hasta, creado_por)
     values (n, rt, ri, nullif(p ->> 'cliente_uid', '')::uuid, coalesce(public._cfx_loc_txt(p ->> 'nombre', 80), ''), tel, public._cfx_gar_tel(tel),
       public._cfx_loc_txt(p ->> 'que', 120), cu, coalesce(public._cfx_loc_txt(p ->> 'detalle', 300), ''), m, d, (d + make_interval(months => m))::date, auth.uid())
@@ -13187,7 +13210,7 @@ begin
   select * into g from public.cfx_garantias where token = p_token for update;
   if g.id is null then return jsonb_build_object('ok', false, 'error', 'Garantía no encontrada'); end if;
   if not public._cfx_loc_mod('garantias', g.negocio) then return jsonb_build_object('ok', false, 'error', 'El negocio ya no tiene las garantías activas'); end if;
-  if g.hasta < current_date then return jsonb_build_object('ok', false, 'error', 'Esta garantía ya venció'); end if;
+  if g.hasta < (now() at time zone 'America/Santiago')::date then return jsonb_build_object('ok', false, 'error', 'Esta garantía ya venció'); end if;
   if g.reclamo = 'abierto' then return jsonb_build_object('ok', false, 'error', 'Ya enviaste un reclamo: el negocio te va a contactar'); end if;
   if char_length(nt) < 3 then return jsonb_build_object('ok', false, 'error', 'Cuéntanos qué pasó'); end if;
   update public.cfx_garantias set reclamo = 'abierto', reclamo_nota = nt, reclamo_at = now(), respuesta = '', resuelto_at = null, updated_at = now() where id = g.id;
@@ -15010,8 +15033,8 @@ begin
       perform public.responder_extension(a.id, true);
       update public.arriendos set monto_pagar = monto_pagar + p_monto, mp_pago = p_pago where id = a.id; ok := true;
     elsif a.estado = 'aceptado' and not exists (select 1 from public.arriendos o where o.estacionamiento = a.estacionamiento and o.id <> a.id
-        and o.estado in ('por_pagar', 'en_revision', 'aceptado') and tstzrange(o.inicio, o.fin) && tstzrange(a.fin, a.fin + interval '1 month')) then
-      update public.arriendos set fin = a.fin + interval '1 month', cantidad = a.cantidad + 1, total = a.total + p_monto,
+        and o.estado in ('por_pagar', 'en_revision', 'aceptado') and tstzrange(o.inicio, o.fin) && tstzrange(a.fin, public._fin_mas(a, 1))) then
+      update public.arriendos set fin = public._fin_mas(a, 1), cantidad = a.cantidad + 1, total = a.total + p_monto,
         monto_pagar = a.monto_pagar + p_monto, mp_pago = p_pago, actualizado = now() where id = a.id; ok := true;
     end if;
   exception when others then ok := false;
