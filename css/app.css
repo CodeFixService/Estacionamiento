@@ -403,3 +403,5 @@ html:not([data-theme="dark"]) { --estrella: #b45309; }
 #cEst { color: var(--estrella, var(--gold)) !important; }
 /* Con una hoja abierta, la barra de arriba queda detrás del fondo oscuro, como en las otras apps (iba encima, clara). */
 html.cfx-hoja-on header.top { z-index: 40; }
+/* Mi cuenta en celular chico: "Sin verificar · Verificar ahora" se salía de la tarjeta. */
+@media (max-width: 359px) { .row > .av.lg { width: 68px; height: 68px; font-size: 28px; } }
