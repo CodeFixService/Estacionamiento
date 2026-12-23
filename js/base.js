@@ -139,11 +139,12 @@
   function usarCola(c) {
     const C = window.CFX_COLA; if (!C || !c || !c.id || colaUid === c.id) return;
     colaUid = c.id; C.usar(sb, { app: 'estaciona', uid: c.id });
-    let antes = 0;
+    const esperan = new Set();  // G226: solo lo que de verdad quedó esperando señal; lo que va directo con internet también pasa por la bandeja un instante
     C.al((u) => {
-      const n = (u.ops || []).filter((o) => o.app === 'estaciona' && o.uid === colaUid && o.estado === 'pendiente').length;
-      if (n < antes && navigator.onLine) { toast('✓ Se subió lo anotado sin internet'); document.dispatchEvent(new CustomEvent('est-cola-subio')); }
-      antes = n;
+      const p = (u.ops || []).filter((o) => o.app === 'estaciona' && o.uid === colaUid && o.estado === 'pendiente'), ids = new Set(p.map((o) => o.op_id));
+      p.forEach((o) => { if (!navigator.onLine || o.intentos) esperan.add(o.op_id); });
+      const subio = [...esperan].filter((id) => !ids.has(id)); subio.forEach((id) => esperan.delete(id));
+      if (subio.length && navigator.onLine) { toast('✓ Se subió lo anotado sin internet'); document.dispatchEvent(new CustomEvent('est-cola-subio')); }
     });
   }
   function colaError(m) { const e = new Error(m); e.cola = true; return e; }
@@ -164,6 +165,7 @@
       }
       return r.datos;
     }
+    if (navigator.onLine === false) throw new Error('Sin conexión. Revisa tu internet.');  // G226: con la sesión vencida, supabase se quedaba 30 s intentando renovarla
     const { data, error } = await sb.rpc(nombre, args || {});
     if (error) throw new Error(amable(error));
     return data;
@@ -316,6 +318,14 @@
   /* ---------- Sesión ---------- */
   let cuenta = null;
   try { cuenta = JSON.parse(localStorage.getItem('est:cuenta')); } catch (e) { cuenta = null; }
+  // G226: la sesión guarda 1 hora de permiso. Sin señal no se puede renovar, pero la persona NO salió: { sinRed } si en el teléfono sigue la sesión de esta misma cuenta.
+  async function sesion() {
+    const guardada = () => { try { const s = JSON.parse(localStorage.getItem('est-auth')); return !!(s && s.user && cuenta && s.user.id === cuenta.id); } catch (e) { return false; } };
+    const pedida = sb.auth.getSession(), plazo = navigator.onLine === false ? 0 : 4000;
+    const r = guardada() ? await Promise.race([pedida, new Promise((ok) => setTimeout(ok, plazo))]) : await pedida;
+    if (r && r.data.session) return {};
+    return (!r || r.error) && guardada() ? { sinRed: true } : null;
+  }
   const Api = {
     sb, rpc, funcion, empujar,
     get cuenta() { return cuenta; },
@@ -339,10 +349,12 @@
         .replace(/\{horas\}/g, r.horas_cancelacion).replace(/\{dias\}/g, r.dias_saldo);
     },
     async refrescar() {
-      const { data } = await sb.auth.getSession();
-      if (!data.session) { this.guardar(null); return null; }
+      const s = await sesion();
+      if (!s) { this.guardar(null); return null; }
+      if (s.sinRed) { if (cuenta) this.guardar(cuenta); return cuenta; }
+      // G226: solo una sesión que ya no sirve saca de la cuenta; un error del servidor no.
       try { this.guardar(await rpc('mi_cuenta')); }
-      catch (e) { if (!/conexión/.test(e.message)) this.guardar(null); }
+      catch (e) { if (/sesión expiró|No tienes permiso/.test(e.message)) this.guardar(null); else if (cuenta) this.guardar(cuenta); }
       return cuenta;
     },
     guardar(c) {
@@ -377,6 +389,7 @@
     async salir() {
       try { await quitarPushLocal(); } catch (e) { /* nada */ }
       try { await sb.auth.signOut(); } catch (e) { /* sin red */ }
+      try { localStorage.removeItem('est-auth'); } catch (e) { /* nada */ }  // G226: sin red signOut no la borra y al volver entraba sola
       this.guardar(null);
     }
   };

@@ -9,8 +9,13 @@ const ARCHIVOS = [
   'icons/icon-192.png', 'icons/icon-512.png'
 ];
 
+// G226: si en este teléfono ya hay una versión guardada, se conserva (solo se baja lo que falte): la nueva llega con "Actualizar", cuando se libera.
+//   Antes, cualquier cambio en este archivo bajaba la versión nueva encima de la que la persona tenía abierta.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ARCHIVOS.map((f) => new Request(f, { cache: 'reload' })))));
+  e.waitUntil(caches.open(VERSION).then(async (c) => {
+    const hay = await Promise.all(ARCHIVOS.map((f) => c.match(f))), i = ARCHIVOS.indexOf('js/config.js');
+    await c.addAll((hay[i] ? ARCHIVOS.filter((f, k) => !hay[k]) : ARCHIVOS).map((f) => new Request(f, { cache: 'reload' })));
+  }));
 });
 
 self.addEventListener('activate', (e) => {
@@ -66,7 +71,7 @@ self.addEventListener('fetch', (e) => {
       if (res.ok && ARCHIVOS.some((f) => url.pathname.endsWith('/' + f.replace('./', '')))) c.put(req, res.clone());
       return res;
     } catch (err) {
-      return (await c.match('index.html')) || Response.error();
+      return (req.mode === 'navigate' && await c.match('index.html')) || Response.error();  // solo las pantallas: una foto o un .js no se cambia por la página
     }
   }));
 });

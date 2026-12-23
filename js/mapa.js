@@ -3,7 +3,7 @@
   'use strict';
   const { $, esc, corto, clp, ico, imgMini, toast, modal, cerrarModal } = g.U;
   const cfg = g.EST_CONFIG;
-  let mapa, capa, grupo, datos = [], cargado = null, ultimaCarga = 0, yoMarca = null, iniciado = false;
+  let mapa, capa, grupo, datos = [], cargado = null, ultimaCarga = 0, pedido = 0, yoMarca = null, iniciado = false;
   const F = { modalidad: '', max: 0, vehiculo: '', techado: false, acceso24: false, seguridad: false, carga: false, camara: false, porton: false };
   try { Object.assign(F, JSON.parse(localStorage.getItem('est:filtros')) || {}); } catch (e) { /* nada */ }
 
@@ -154,12 +154,13 @@
     if (!mapa) return;
     const b = mapa.getBounds();
     if (!forzar && cargado && cargado.contains(b) && Date.now() - ultimaCarga < 90000) return pintar();
-    const p = b.pad(0.35);
+    const p = b.pad(0.35), n = ++pedido;  // la respuesta atrasada de otra zona no tapa la de ahora
     try {
       const r = await g.Api.rpc('mapa', { p_s: p.getSouth(), p_w: p.getWest(), p_n: p.getNorth(), p_e: p.getEast() });
+      if (n !== pedido) return;
       datos = r || []; cargado = p; ultimaCarga = Date.now();
       pintar();
-    } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'mapa'); toast(e.message); }
+    } catch (e) { if (n !== pedido) return; window.CFX_ERRORES && CFX_ERRORES.falla(e, 'mapa'); toast(e.message); }
   }
 
   function lista() {
