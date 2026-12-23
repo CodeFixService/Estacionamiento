@@ -2194,6 +2194,13 @@ do $$ begin
       headers := '{"Content-Type": "application/json", "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndwaHh0c3BpY2VqeXd3emxidXV4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4MjU4OTEsImV4cCI6MjEwNzQwMTg5MX0.coQrJqkMbwHdf-E9IgpQ97T4SHAI8LKao3zZAgcZsko"}'::jsonb, body := jsonb_build_object('accion', 'push', 'cron', public.cfx_cron_clave()), timeout_milliseconds := 20000)$c$);
 exception when others then raise notice 'pg_net no disponible: el push se envía desde la app.';
 end $$;
+-- G226: otra tarea (hecha a mano) que llame a la MISMA función sin permiso solo da 401 y repite lo que ya hace estaciona-push: se PAUSA, no se borra
+--   (para volver a prenderla: select cron.alter_job(<jobid>, active := true)). Las que llaman a otra función no se tocan: CM → Salud dice cuáles son.
+do $$ begin
+  perform cron.alter_job(job_id := jobid, active := false) from cron.job
+    where active and jobname is distinct from 'estaciona-push' and command ~ 'wphxtspicejywwzlbuux\.supabase\.co/functions/v1/enviar' and command !~* 'authorization';
+exception when others then raise notice 'Tareas repetidas sin revisar (%).', sqlerrm;
+end $$;
 
 -- =====================================================================
 --  v6 · Limpieza y respaldo
