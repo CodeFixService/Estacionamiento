@@ -269,15 +269,25 @@
     return c.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '-' + c.slice(-1);
   }
 
+  // G227 🚀 Archivos que la app usa recién al abrir algo (panel, QR): se piden una sola vez; si falla, la próxima vez se intenta de nuevo. El service worker los tiene guardados.
+  const pedidos = {};
+  const traerJs = (src) => pedidos[src] || (pedidos[src] = new Promise((ok, mal) => {
+    const s = document.createElement('script'); s.src = src; s.onload = () => ok(); s.onerror = () => { s.remove(); delete pedidos[src]; mal(new Error('No se pudo abrir. Revisa tu conexión e intenta de nuevo.')); }; document.head.appendChild(s);
+  }));
+
   /* ---------- QR ---------- */
+  // Devuelve el lienzo al tiro; el dibujo aparece apenas carga vendor/qrcode.js (se pide con el primer QR).
   function qrCanvas(texto, color, px) {
-    const q = g.qrcode(0, 'M'); q.addData(texto); q.make();
-    const n = q.getModuleCount(), m = 2, k = Math.max(4, Math.floor((px || 480) / (n + 2 * m)));
-    const c = document.createElement('canvas');
-    c.width = c.height = k * (n + 2 * m);
-    const x = c.getContext('2d');
-    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = color || '#000';
-    for (let r = 0; r < n; r++) for (let j = 0; j < n; j++) if (q.isDark(r, j)) x.fillRect((j + m) * k, (r + m) * k, k, k);
+    const c = document.createElement('canvas'), x = c.getContext('2d');
+    c.width = c.height = px || 480; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    const dibujar = () => {
+      const q = g.qrcode(0, 'M'); q.addData(texto); q.make();
+      const n = q.getModuleCount(), m = 2, k = Math.max(4, Math.floor((px || 480) / (n + 2 * m)));
+      c.width = c.height = k * (n + 2 * m);
+      x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = color || '#000';
+      for (let r = 0; r < n; r++) for (let j = 0; j < n; j++) if (q.isDark(r, j)) x.fillRect((j + m) * k, (r + m) * k, k, k);
+    };
+    if (g.qrcode) dibujar(); else traerJs('vendor/qrcode.js').then(dibujar).catch((e) => toast(e.message));
     return c;
   }
   const enlace = (hash) => location.origin + location.pathname + hash;
@@ -426,7 +436,7 @@
   function centrarSeg(raiz) { if (window.CodeFixTiras) window.CodeFixTiras.ajustar(raiz); }
   g.U = {
     $, esc, clp, corto, hace, fecha, hora, fh, quedan, centrarSeg, ico, ponerIconos, sello, toast, modal, cerrarModal, confirmar, pedirTexto, amable,
-    subirFoto, FOTO, urlFoto, urlMini, urlPrivada, imgMini, avatar, nombreCon, estrellas, rutValido, rutFormato, qrCanvas, mostrarQR,
+    subirFoto, FOTO, urlFoto, urlMini, urlPrivada, imgMini, avatar, nombreCon, estrellas, rutValido, rutFormato, qrCanvas, traerJs, mostrarQR,
     enlace, compartir, aplicarColor, aplicarTema, oscuro, activarPush, pushActivo, pushOk, sincronizarPush
   };
   g.Api = Api;

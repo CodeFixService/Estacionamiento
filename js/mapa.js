@@ -43,6 +43,8 @@
     if (g.maplibregl && L.maplibreGL) return Promise.resolve(true);
     if (!motor) {
       const pon = (src) => new Promise((ok, mal) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = mal; document.head.appendChild(s); });
+      // G227: el segundo archivo se va bajando mientras llega el primero (antes esperaba su turno).
+      const pre = document.createElement('link'); pre.rel = 'preload'; pre.as = 'script'; pre.href = 'vendor/leaflet-maplibre-gl.js'; document.head.appendChild(pre);
       motor = pon('vendor/maplibre-gl.js').then(() => pon('vendor/leaflet-maplibre-gl.js')).then(() => !!(g.maplibregl && L.maplibreGL))
         .catch(() => { motor = null; return false; });
     }

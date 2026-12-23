@@ -227,7 +227,7 @@
       (md.flow ? '<button class="btn block ok" data-mp="flow" style="margin-top:10px">💳 Pagar ' + clp(m) + ' con Webpay</button>' : ''); };
   async function vReserva(id) {
     cargando();
-    await Api.ajustes();
+    await Promise.all([Api.ajustes(), window.CFX_TARDE && CFX_TARDE.traer('vitrina').catch(() => { /* sale como texto */ })]);
     let x;
     // G98 ⚡ al volver de Mercado Pago (?mp=<id>): la base pregunta a Mercado Pago antes de mostrar la reserva.
     if (new URLSearchParams(location.search).get('mp') === id) {
@@ -1085,7 +1085,7 @@
       $('cInstWrap').hidden = false; $('cInst').textContent = 'Cómo'; $('cInst').onclick = () => modal('<h2>Instalar en iPhone</h2><p>1. Abre esta página en <b>Safari</b>.<br>2. Toca <b>Compartir</b> (cuadrado con flecha).<br>3. Elige <b>Agregar a inicio</b>.</p>');
     }
     if (!a.admin) $('cSop').onclick = async (e) => { e.preventDefault(); try { location.hash = '#/chat/' + await Api.rpc('soporte'); } catch (er) { fallo(er); } };
-    $('cRespaldo').onclick = async () => { try { CFX_RESPALDO.excel('estaciona-' + (a.nombre || 'respaldo'), await Api.rpc('mi_respaldo')); toast('Respaldo descargado'); } catch (e) { fallo(e); } };
+    $('cRespaldo').onclick = async () => { try { await CFX_RESPALDO.excel('estaciona-' + (a.nombre || 'respaldo'), await Api.rpc('mi_respaldo')); toast('Respaldo descargado'); } catch (e) { fallo(e); } };
   }
 
   // Perfil común del núcleo (ayuda.js → CFX_PERFIL): aquí solo cómo guarda Estaciona.
@@ -1338,6 +1338,13 @@
     navAdmin(!!(a && a.admin));
   }
 
+  // G227 🚀 El panel (js/admin.js) se baja recién al abrirlo: casi nadie lo usa.
+  function vAdmin(t) {
+    if (g.Admin) return g.Admin.vista(t);
+    const r = rutaActual; V.innerHTML = '<div class="spin"></div>';
+    U.traerJs('js/admin.js').then(() => { if (rutaActual === r) g.Admin.vista(t); }).catch((e) => { if (rutaActual === r) V.innerHTML = '<div class="card"><p>' + esc(e.message) + '</p></div>'; });
+  }
+
   /* ======================= Router ======================= */
   const RUTAS = [
     [/^\/?$/, 'mapa', null, false],
@@ -1354,7 +1361,7 @@
     [/^\/premium$/, 'mas', (t) => vPremium(), false],
     [/^\/avisos$/, '', () => { history.replaceState(null, '', '#/'); router(); vAvisos(); }, true],
     [/^\/legal$/, '', vLegal, false],
-    [/^\/admin(?:\/(\w+))?$/, 'mas', (t) => g.Admin.vista(t), true]
+    [/^\/admin(?:\/(\w+))?$/, 'mas', vAdmin, true]
   ];
   // Direcciones antiguas (avisos y enlaces de la v1).
   const ALIAS = { '/cuenta': '/mas/cuenta', '/perfil': '/mas/perfil', '/mis': '/reservas', '/mis/publicados': '/mas/estacionamientos',
