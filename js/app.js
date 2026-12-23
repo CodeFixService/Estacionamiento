@@ -1483,7 +1483,9 @@
   }
   function registrarSW() {
     if (!('serviceWorker' in navigator) || location.protocol === 'file:') { buscarVersion(); return; }
-    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => { swReg = reg; reg.update().catch(() => {}); }).catch((e) => { if (navigator.onLine !== false && window.CFX_ERRORES && String(e.message || e) !== 'Rejected') /* G225: "Rejected" = el robot de Google, que nunca deja instalar; no es un teléfono */ CFX_ERRORES.anotar('recurso', 'No se pudo instalar la app en el teléfono: ' + (e.message || e), 'sw.js'); });
+    const poner = () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => { swReg = reg; reg.update().catch(() => {}); }).catch((e) => { if (navigator.onLine !== false && window.CFX_ERRORES && String(e.message || e) !== 'Rejected') /* G225: "Rejected" = el robot de Google, que nunca deja instalar; no es un teléfono */ CFX_ERRORES.anotar('recurso', 'No se pudo instalar la app en el teléfono: ' + (e.message || e), 'sw.js'); });
+    // G227: la primera vez baja la app completa (~700 KB): parte 3 s después de cargar la página, para no competir con los datos.
+    if (navigator.serviceWorker.controller) poner(); else if (document.readyState === 'complete') setTimeout(poner, 3000); else addEventListener('load', () => setTimeout(poner, 3000), { once: true });
     // Primera visita: el sw recién instalado toma la página, pero no hay versión vieja que cambiar. Recargar cerraba la ventana de crear cuenta.
     let recargado = false, primera = !navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (primera) { primera = false; return; } if (!recargado) { recargado = true; location.reload(); } });
