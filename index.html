@@ -18,6 +18,10 @@
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/tema.css">
 <script>window.CFX_ANTES=[];["error","unhandledrejection"].forEach(function(t){addEventListener(t,CFX_ANTES[t]=function(e){CFX_ANTES.push([t,e])},true)})</script>
+<script>
+// G227 🚀 Lo que esta pantalla pide siempre al abrir sale al tiro, mientras carga el resto (núcleo adelanto.js; solo lecturas).
+window.CFX_PIDE = { sesion: 'est-auth', lista: () => ['mi_cuenta', 'contadores', 'cfx_modulos'] };
+</script>
 <script defer fetchpriority="high" src="js/errores.js"></script>
 <script defer fetchpriority="high" src="js/cola.js"></script>
 <script defer fetchpriority="high" src="js/equipos.js"></script>
@@ -84,6 +88,7 @@
 <div id="toast" role="status"></div>
 
 <script defer fetchpriority="high" src="js/config.js"></script>
+<script defer fetchpriority="high" src="js/adelanto.js"></script>
 <script defer fetchpriority="high" src="vendor/supabase.js"></script>
 <script defer fetchpriority="high" src="vendor/leaflet.js"></script>
 <!-- G198: maplibre-gl.js y leaflet-maplibre-gl.js se cargan recién al abrir un mapa (js/mapa.js cargarMotor) -->

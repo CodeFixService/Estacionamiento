@@ -152,16 +152,19 @@
     chips();
   }
 
+  let pidiendo = null;  // G227: zona que ya viene en camino (al abrir se pedía 2 veces la misma)
   async function cargar(forzar) {
     if (!mapa) return;
     const b = mapa.getBounds();
     if (!forzar && cargado && cargado.contains(b) && Date.now() - ultimaCarga < 90000) return pintar();
-    const p = b.pad(0.35);
+    if (!forzar && pidiendo && pidiendo.contains(b)) return;
+    const p = b.pad(0.35); pidiendo = p;
     try {
       const r = await g.Api.rpc('mapa', { p_s: p.getSouth(), p_w: p.getWest(), p_n: p.getNorth(), p_e: p.getEast() });
       datos = r || []; cargado = p; ultimaCarga = Date.now();
       pintar();
     } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'mapa'); toast(e.message); }
+    if (pidiendo === p) pidiendo = null;
   }
 
   function lista() {
