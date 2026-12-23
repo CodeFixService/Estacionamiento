@@ -5,6 +5,15 @@
   const { $, esc, clp, ico, toast, modal, cerrarModal, confirmar, avatar, nombreCon, estrellas, imgMini, urlFoto, hace, fecha, hora, fh, quedan } = U;
   const V = $('vista');
   let rutaActual = '', pollChat = null;
+  // G226: cada cambio de pantalla sube el turno. const va = aqui(); await …; if (!va()) return; → una respuesta atrasada no se pinta encima de otra pantalla.
+  // escrito = turno en que la persona escribió o eligió algo: ahí la app no vuelve a dibujar la pantalla por su cuenta (se perdía lo escrito).
+  let turno = 0, escrito = -1, vencida = 0;
+  const aqui = () => { const t = turno; return () => t === turno; };
+  ['input', 'change'].forEach((ev) => document.addEventListener(ev, () => { escrito = turno; }, true));
+  const quieta = () => escrito !== turno && $('modal').hidden;
+  // Suma meses sin pasarse (31 ene + 1 mes = 28 feb, igual que el servidor).
+  const masMeses = (dt, n) => { const f = new Date(dt), d = f.getDate(); f.setDate(1); f.setMonth(f.getMonth() + n); f.setDate(Math.min(d, new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate())); return f; };
+  const mas = (dt, mod, n) => { if (mod === 'mes') return masMeses(dt, n); const f = new Date(dt); if (mod === 'hora') return new Date(+f + n * 3600e3); f.setDate(f.getDate() + n); return f; };
   const COLORES_GRATIS = [['Azul', '#2563eb'], ['Negro', '#0f172a'], ['Verde', '#16a34a'], ['Rojo', '#dc2626'], ['Violeta', '#7c3aed'], ['Naranja', '#ea580c']];
   const ICONOS = ['🚗', '🏍️', '🛻', '🚙', '🚕', '🅿️', '😎', '⭐', '🔑', '🏠', '🐶', '⚽'];
   const MODAL = { hora: 'Por hora', dia: 'Por día', mes: 'Mensual' };
@@ -101,8 +110,9 @@
   /* ======================= Detalle de estacionamiento (público) ======================= */
   async function vDetalle(id) {
     cargando();
-    let d;
-    try { d = await Api.rpc('estacionamiento_detalle', { p_id: id }); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); V.innerHTML = volver() + '<div class="vacio">' + esc(e.message) + '</div>'; return; }
+    let d; const va = aqui();
+    try { d = await Api.rpc('estacionamiento_detalle', { p_id: id }); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); if (va()) V.innerHTML = volver() + '<div class="vacio">' + esc(e.message) + '</div>'; return; }
+    if (!va()) return;
     const est = ESTADO_EST[d.estado] || ['', d.estado];
     const fotos = (d.fotos || []).map((f) => '<img src="' + esc(urlFoto(f)) + '" alt="Foto del estacionamiento" loading="lazy">').join('');
     const precios = [['hora', d.ph], ['dia', d.pd], ['mes', d.pm]].filter((p) => p[1])
@@ -143,7 +153,7 @@
     const url = U.enlace('#/e/' + d.id);
     $('dQR').onclick = () => U.mostrarQR(d.titulo, 'Escanea para ver este estacionamiento en Estaciona', url, Api.puede('qr_color') ? Api.cuenta.color : '#000');
     if (d.mio) {
-      $('dEstado').onchange = async (e) => { try { await Api.rpc('estado_estacionamiento', { p_id: d.id, p_estado: e.target.value }); toast('Estado actualizado'); g.Mapa.recargar(); } catch (er) { fallo(er); } };
+      $('dEstado').onchange = async (e) => { try { await Api.rpc('estado_estacionamiento', { p_id: d.id, p_estado: e.target.value }); d.estado = e.target.value; toast('Estado actualizado'); g.Mapa.recargar(); } catch (er) { e.target.value = d.estado; fallo(er); } };
       return;
     }
     const conSesion = (fn, motivo) => () => (Api.logueado() ? fn() : (destino = '#/e/' + d.id, pedirLogin(motivo)));
@@ -151,18 +161,19 @@
     if (window.CodeFixVitrina && CodeFixVitrina.redes && $('dRedes')) CodeFixVitrina.redes.publico($('dRedes'), { rpc: (f, x) => Api.rpc(f, x), llave: d.id, titulo: 'Redes de ' + String((d.dueno && d.dueno.nombre) || 'el dueño').split(' ')[0] });  // G141 a
     $('dChat').onclick = conSesion(() => contactar(d.dueno.id), 'Crea tu cuenta para contactar al dueño');
     $('dFav').onclick = conSesion(async () => {
-      try { const si = await Api.rpc('favorito', { p_id: d.id }); $('dFav').style.color = si ? '#e11d48' : ''; toast(si ? 'Guardado en favoritos ❤️' : 'Quitado de favoritos'); }
+      try { const si = await Api.rpc('favorito', { p_id: d.id }); if ($('dFav')) $('dFav').style.color = si ? '#e11d48' : ''; toast(si ? 'Guardado en favoritos ❤️' : 'Quitado de favoritos'); }
       catch (e) { fallo(e); }
     }, 'Crea tu cuenta para guardar favoritos');
     if ($('dDen')) $('dDen').onclick = () => denunciar('estacionamiento', d.id, d.titulo);
     if ($('dEspera')) $('dEspera').onclick = conSesion(async () => {
       try { const si = await Api.rpc('espera_anotar', { p_id: d.id, p_si: !d.g104.espera.anotado }); d.g104.espera.anotado = si;
-        $('dEspera').textContent = si ? '🔕 Salir de la lista de espera' : '🔔 Avísame cuando se libere'; toast(si ? '🔔 Te avisamos apenas se libere' : 'Saliste de la lista de espera'); } catch (e) { fallo(e); }
+        if ($('dEspera')) $('dEspera').textContent = si ? '🔕 Salir de la lista de espera' : '🔔 Avísame cuando se libere'; toast(si ? '🔔 Te avisamos apenas se libere' : 'Saliste de la lista de espera'); } catch (e) { fallo(e); }
     }, 'Crea tu cuenta para que te avisemos');
   }
 
   // Reservar: modalidad, desde cuándo y por cuánto tiempo. Queda apartado mientras se paga.
   async function reservar(d) {
+    const va = aqui();
     await Api.ajustes();
     const ops = [['hora', d.ph, 'horas', 24], ['dia', d.pd, 'días', 31], ['mes', d.pm, 'meses', 12]].filter((x) => x[1]);
     const G4 = d.g104 || {}, frecOk = G4.frec && G4.frec.llevas + 1 >= G4.frec.desde;
@@ -171,6 +182,7 @@
     const mins = (Api._aj.reglas || {}).minutos_pago || 30;
     // G84: patentes guardadas (si la base aún no se actualiza, se reserva igual sin patente).
     let pats = null; try { pats = await Api.rpc('mis_patentes'); } catch (e) { pats = null; }
+    if (!va()) return;
     const c = modal('<h2>📅 Reservar</h2><p class="muted small">' + esc(d.titulo) + '</p>' +
       '<label>¿Cómo quieres arrendar?</label><div class="seg" id="rMod">' + ops.map((o, i) => '<button type="button" data-m="' + o[0] + '" class="' + (i === 0 ? 'on' : '') + '">' + MODAL[o[0]] + '<br><b>' + clp(o[1]) + '</b></button>').join('') + '</div>' +
       '<div class="grid2"><div><label>Desde</label><input type="datetime-local" id="rIni" value="' + local(ahora) + '" min="' + local(new Date()) + '"></div>' +
@@ -194,9 +206,7 @@
       const base = G4.tarifa && mod[0] !== 'mes' && !isNaN(ini) ? tarifaBase(G4.tarifa, mod[0], ini, n, mod[1]) : mod[1] * n;
       c.querySelector('#rTot').textContent = clp(Math.round(Math.round(base) * (100 - ds) / 100)) + (ds ? ' (−' + ds + ' %)' : '');
       if (!isNaN(ini)) {
-        const fin = new Date(ini);
-        if (mod[0] === 'hora') fin.setHours(fin.getHours() + n); else if (mod[0] === 'dia') fin.setDate(fin.getDate() + n); else fin.setMonth(fin.getMonth() + n);
-        c.querySelector('#rHasta').textContent = 'Hasta ' + fh(fin);
+        c.querySelector('#rHasta').textContent = 'Hasta ' + fh(mas(ini, mod[0], n));
       }
     };
     c.querySelector('#rMod').onclick = (e) => {
@@ -227,6 +237,7 @@
       (md.flow ? '<button class="btn block ok" data-mp="flow" style="margin-top:10px">💳 Pagar ' + clp(m) + ' con Webpay</button>' : ''); };
   async function vReserva(id) {
     cargando();
+    const va = aqui();
     await Promise.all([Api.ajustes(), window.CFX_TARDE && CFX_TARDE.traer('vitrina').catch(() => { /* sale como texto */ })]);
     let x;
     // G98 ⚡ al volver de Mercado Pago (?mp=<id>): la base pregunta a Mercado Pago antes de mostrar la reserva.
@@ -239,13 +250,16 @@
       try { await Api.rpc('arriendo_mp_auto_revisar', { p_id: id }); } catch (e) { /* el servidor revisa cada 1 min */ }
       history.replaceState(null, '', location.pathname + location.hash);
     }
-    try { x = (await Api.rpc('mis_arriendos')).find((r) => r.id === id); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); V.innerHTML = volver() + '<div class="vacio">' + esc(e.message) + '</div>'; return; }
+    try { x = (await Api.rpc('mis_arriendos')).find((r) => r.id === id); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); if (va()) V.innerHTML = volver() + '<div class="vacio">' + esc(e.message) + '</div>'; return; }
+    if (!va()) return;
     if (!x) { V.innerHTML = volver() + '<div class="vacio">Reserva no encontrada</div>'; return; }
     const dueno = x.soy_dueno, e = x.est, o = x.otro, r = Api._aj.reglas || {};
     const pagado = x.monto_pagar + x.saldo_aplicado;
     // G84: más tiempo, terminar antes (devolución de lo no usado) y patente. 'patente' in x = la base ya está actualizada.
     const g84 = 'patente' in x, UN = { hora: ['hora', 'horas', 24], dia: ['día', 'días', 31], mes: ['mes', 'meses', 12] }[x.modalidad];
-    const sumar = (dt, n) => { const f = new Date(dt); if (x.modalidad === 'hora') f.setHours(f.getHours() + n); else if (x.modalidad === 'dia') f.setDate(f.getDate() + n); else f.setMonth(f.getMonth() + n); return f; };
+    const sumar = (dt, n) => mas(dt, x.modalidad, n);
+    // Alargar por meses se cuenta desde el inicio, como el servidor (_fin_mas): 31 ene → 28 feb → 31 mar.
+    const finMas = (n) => (x.modalidad === 'mes' && +sumar(x.inicio, x.cantidad) === +new Date(x.fin) ? sumar(x.inicio, x.cantidad + n) : sumar(x.fin, n));
     const activa = ['pendiente', 'por_pagar', 'en_revision', 'aceptado'].includes(x.estado);
     const enCurso = x.estado === 'aceptado' && new Date(x.fin) > Date.now();
     let libres = 0;
@@ -314,30 +328,35 @@
       (x.saldo_aplicado ? '<tr><td>Saldo a favor usado</td><td>−' + clp(x.saldo_aplicado) + '</td></tr>' : '') +
       '<tr><td>' + (x.monto_pagar < x.total - x.saldo_aplicado ? 'Abono para confirmar' : 'A pagar') + '</td><td><b>' + clp(x.monto_pagar) + '</b></td></tr></table>' +
       (x.nota ? '<p class="small" style="background:var(--card2);padding:8px 10px;border-radius:10px">“' + esc(x.nota) + '”</p>' : '') + b.join('') + '</div>' +
-      '<div class="card"><a class="row" href="#/u/' + o.id + '" style="color:var(--ink)">' + avatar(o) + '<div class="grow"><b>' + nombreCon(o) + '</b><div class="small">' + estrellas(o.calif) + '</div></div></a>' +
+      (o.eliminada ? '<div class="card"><div class="row">' + avatar(o) + '<b class="grow">' + nombreCon(o) + '</b></div></div>'  // G226: ya no hay perfil ni chat
+        : '<div class="card"><a class="row" href="#/u/' + o.id + '" style="color:var(--ink)">' + avatar(o) + '<div class="grow"><b>' + nombreCon(o) + '</b><div class="small">' + estrellas(o.calif) + '</div></div></a>' +
       '<div class="row" style="margin-top:10px"><button class="btn sec grow" id="rChat">' + ico('chat') + ' Chat</button>' +
-      (x.whatsapp ? '<a class="btn sec grow" target="_blank" rel="noopener" href="https://wa.me/' + esc(x.whatsapp.replace(/\D/g, '')) + '">📲 WhatsApp</a>' : '') + '</div></div>' +
+      (x.whatsapp ? '<a class="btn sec grow" target="_blank" rel="noopener" href="https://wa.me/' + esc(x.whatsapp.replace(/\D/g, '')) + '">📲 WhatsApp</a>' : '') + '</div></div>') +
       (!dueno && ['por_pagar', 'en_revision', 'aceptado'].includes(x.estado) ? '<p class="small muted">' + esc(Api.texto('reserva_politica', '')) + '</p>' : '') +
       (acc.length ? '<div class="row">' + acc.join('') + '</div>' : '') +
       (dueno && g84 && x.patente ? '<div id="rFicha"></div>' : '');  // G209 d 📋 ficha técnica del auto (núcleo; sin el módulo queda vacío)
     U.ponerIconos(V);
     if ($('rFicha') && window.CFX_FICHA) CFX_FICHA.boton($('rFicha'), { rpc: (f, a) => Api.rpc(f, a), ref_tipo: 'patente', ref_id: String(x.patente).toUpperCase().replace(/[^A-Z0-9]/g, ''), titulo: x.patente });
-    if ($('rImg')) U.urlPrivada(x.comprobante).then((u) => { $('rImg').src = u; $('rImg').onclick = () => window.open(u, '_blank'); });
-    const recargar = () => { Api.empujar(); contadores(); vReserva(id); };
-    const hacer = async (fn, msg) => { try { await fn(); if (msg) toast(msg); recargar(); } catch (er) { fallo(er); } };
-    $('rChat').onclick = () => contactar(o.id);
+    const foto = (k, ruta) => { const im = $(k); if (im) U.urlPrivada(ruta).then((u) => { im.src = u; im.onclick = () => window.open(u, '_blank'); }).catch(() => {}); };
+    foto('rImg', x.comprobante);
+    const recargar = () => { Api.empujar(); contadores(); if (va()) vReserva(id); };
+    let haciendo = false;  // G226: dos toques seguidos mandaban la acción dos veces (la segunda decía "ya fue respondida"); guardado sin internet tampoco se repite
+    const hacer = async (fn, msg) => { if (haciendo) return; haciendo = true; try { await fn(); if (msg) toast(msg); recargar(); haciendo = false; } catch (er) { haciendo = !!er.cola; fallo(er); } };
+    if ($('rChat')) $('rChat').onclick = () => contactar(o.id);
     // G94 🔑 pase QR (solo si el dueño usa Control de acceso y la reserva está aceptada)
     if (x.estado === 'aceptado' && new Date(x.fin) > Date.now()) Api.rpc('pase_arriendo', { p_id: id }).then((cod) => {
-      if (!cod || !$('rChat') || $('rPase')) return;
+      if (!cod || !va() || !$('rChat') || $('rPase')) return;
       const b = document.createElement('button'); b.className = 'btn gold block'; b.id = 'rPase'; b.style.marginTop = '10px'; b.textContent = dueno ? '🔑 Pase: ' + cod : '🔑 Mi pase para entrar';
       b.onclick = () => { const m = modal('<h2>🔑 Pase de entrada</h2><p class="muted small">Muéstralo al llegar.</p><div id="paseQR" style="display:flex;justify-content:center"></div><p style="text-align:center;font-size:28px;letter-spacing:4px;font-weight:700" id="paseCod">' + esc(cod) + '</p><button class="btn block" id="paseCerrar">Cerrar</button>'); m.querySelector('#paseCerrar').onclick = cerrarModal;
         const cv = U.qrCanvas(cod, '#000', 480); cv.style.width = '220px'; cv.style.height = '220px'; m.querySelector('#paseQR').appendChild(cv); };
       $('rChat').closest('.card').appendChild(b);
     }).catch(() => {});
+    // Al vencer se pregunta de nuevo; si sigue igual (reloj del teléfono adelantado), cada 20 s y solo si no está eligiendo la foto. Antes: cada segundo, sin parar.
+    clearInterval(pollChat);
     if ($('rReloj')) pollChat = setInterval(() => {
       if (!$('rReloj')) return;
       $('rReloj').textContent = quedan(x.expira_at);
-      if (new Date(x.expira_at) < Date.now()) { clearInterval(pollChat); vReserva(id); }
+      if (new Date(x.expira_at) < Date.now() && (!vencida || (Date.now() - vencida > 20000 && quieta()))) { vencida = Date.now(); clearInterval(pollChat); vReserva(id); }
     }, 1000);
     V.querySelectorAll('[data-mp]').forEach((bt) => bt.onclick = async () => {
       bt.disabled = true;
@@ -359,7 +378,7 @@
       if (m != null) hacer(() => Api.rpc('responder_arriendo', { p_id: id, p_aceptar: false, p_motivo: m }), 'Reserva rechazada');
     };
     if ($('rDevuelto')) $('rDevuelto').onclick = () => hacer(() => Api.rpc('cerrar_arriendo', { p_id: id, p_accion: 'devuelto' }), 'Marcado como devuelto');
-    if ($('rExtImg')) U.urlPrivada(x.ext.comprobante).then((u) => { $('rExtImg').src = u; $('rExtImg').onclick = () => window.open(u, '_blank'); });
+    if (x.ext) foto('rExtImg', x.ext.comprobante);
     if ($('rExtSi')) $('rExtSi').onclick = () => hacer(() => Api.rpc('responder_extension', { p_id: id, p_aceptar: true }), 'Listo: tiene más tiempo ✅');
     if ($('rExtNo')) $('rExtNo').onclick = async () => { if (await confirmar('¿Rechazar el tiempo extra? La reserva termina a la hora acordada.', 'Rechazar', true)) hacer(() => Api.rpc('responder_extension', { p_id: id, p_aceptar: false }), 'Rechazado'); };
     if ($('rAutoSi')) $('rAutoSi').onclick = async (ev) => {
@@ -390,7 +409,7 @@
         '<label>Comprobante del pago extra (opcional)</label><input type="file" id="xComp" accept="image/*">' +
         '<p class="small muted">Sin comprobante, el extra se lo pagas directo al dueño.</p><button class="btn block" id="xOk">Pedir más tiempo</button>');
       const n = () => Math.max(1, Math.min(max, +c.querySelector('#xCant').value || 1));
-      const calc = () => { c.querySelector('#xTot').textContent = clp(precio * n()); c.querySelector('#xHasta').textContent = 'Hasta ' + fh(sumar(x.fin, n())); };
+      const calc = () => { c.querySelector('#xTot').textContent = clp(precio * n()); c.querySelector('#xHasta').textContent = 'Hasta ' + fh(finMas(n())); };
       c.querySelector('#xCant').oninput = calc; calc();
       c.querySelector('#xOk').onclick = async (ev) => {
         ev.target.disabled = true;
@@ -407,7 +426,7 @@
       if (v != null) hacer(() => Api.rpc('patente_arriendo', { p_id: id, p_patente: v }), 'Patente guardada');
     };
     if ($('rFin')) $('rFin').onclick = async () => { if (await confirmar(libres > 0 ? '¿Terminar ahora? Quedan ' + libres + ' ' + UN[libres === 1 ? 0 : 1] + ' sin usar: ' + (dueno ? 'deberás devolver ' : 'el dueño te devuelve ') + clp(devAntes) + '.' : '¿Marcar este arriendo como finalizado?', libres > 0 ? 'Terminar antes' : 'Finalizar')) hacer(() => Api.rpc('cerrar_arriendo', { p_id: id, p_accion: 'finalizar' }), 'Finalizado. ¡Califica! ⭐'); };
-    if ($('rCalif')) $('rCalif').onclick = () => calificar(id, o.nombre, () => vReserva(id));
+    if ($('rCalif')) $('rCalif').onclick = () => calificar(id, o.nombre, () => { if (va()) vReserva(id); });
     if ($('rCancelar')) $('rCancelar').onclick = async () => {
       let txt = '¿Cancelar esta reserva?';
       if (!dueno && ['en_revision', 'aceptado'].includes(x.estado) && pagado > 0) {
@@ -457,8 +476,9 @@
   }
   async function vReservas(f) {
     V.innerHTML = '<h1>Reservas</h1><div id="rsC"><div class="spin"></div></div>';
-    let l, p;
-    try { [l, p] = await Promise.all([Api.rpc('mis_arriendos'), Api.rpc('panel')]); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); $('rsC').innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; return; }
+    let l, p; const va = aqui();
+    try { [l, p] = await Promise.all([Api.rpc('mis_arriendos'), Api.rpc('panel')]); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); if (va()) $('rsC').innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; return; }
+    if (!va()) return;
     f = f || (p.revisar ? 'revisar' : filtrar(l, 'mias').length ? 'mias' : 'proximas');
     // Quien solo arrienda ve solo "verifica tu identidad"; WhatsApp, link de pago y publicar son de quien publica. El admin no ve nada.
     const dueno = !!(Api.cuenta && Api.cuenta.uso && Api.cuenta.uso.publicados > 0);
@@ -486,7 +506,8 @@
     calificar(x.id, x.otro.nombre, () => vReservas());
   }
   async function contactar(uid) {
-    try { const id = await Api.rpc('abrir_conversacion', { p_con: uid }); location.hash = '#/chat/' + id; } catch (e) { fallo(e); }
+    const va = aqui();
+    try { const id = await Api.rpc('abrir_conversacion', { p_con: uid }); if (va()) location.hash = '#/chat/' + id; } catch (e) { fallo(e); }
   }
 
   /* ======================= Denuncias (con evidencia obligatoria) ======================= */
@@ -513,8 +534,9 @@
   /* ======================= Perfil público ======================= */
   async function vPerfil(id) {
     cargando();
-    let p;
-    try { p = await Api.rpc('perfil_publico', { p_id: id }); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); V.innerHTML = volver() + '<div class="vacio">' + esc(e.message) + '</div>'; return; }
+    let p; const va = aqui();
+    try { p = await Api.rpc('perfil_publico', { p_id: id }); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); if (va()) V.innerHTML = volver() + '<div class="vacio">' + esc(e.message) + '</div>'; return; }
+    if (!va()) return;
     const mio = id === Api.uid();
     V.innerHTML = volver() + '<div class="card center">' + '<div style="display:flex;justify-content:center">' + avatar(p, 'lg') + '</div>' +
       '<h1 style="margin-top:10px">' + nombreCon(p) + '</h1><div class="muted small">' + esc(p.comuna || '') + (p.comuna ? ' · ' : '') + 'En Estaciona desde ' + fecha(p.desde) + '</div>' +
@@ -532,15 +554,18 @@
     $('pDen').onclick = () => denunciar('usuario', p.id, p.nombre);
     $('pBlq').onclick = async () => {
       if (!p.bloqueado && !await confirmar('¿Bloquear a ' + p.nombre + '? No podrán escribirse ni arrendarse entre ustedes.', 'Bloquear', true)) return;
-      try { await Api.rpc('bloquear', { p_usuario: p.id, p_si: !p.bloqueado }); toast(p.bloqueado ? 'Desbloqueado' : 'Bloqueado'); vPerfil(id); } catch (e) { fallo(e); }
+      try { await Api.rpc('bloquear', { p_usuario: p.id, p_si: !p.bloqueado }); toast(p.bloqueado ? 'Desbloqueado' : 'Bloqueado'); if (va()) vPerfil(id); } catch (e) { fallo(e); }
     };
   }
 
   /* ======================= Publicar / editar ======================= */
   async function vPublicar(id) {
     cargando();
+    const va = aqui();
     await Api.refrescar();
     const a = Api.cuenta;
+    if (!va()) return;
+    if (!a) { router(); return; }  // la sesión ya no sirve: pide entrar
     if (!a.verificado) {
       V.innerHTML = '<h1>Publicar estacionamiento</h1><div class="card center"><div style="font-size:48px">🪪</div><h2>Primero verifica tu identidad</h2>' +
         '<p class="muted">Para evitar estafas, solo las personas verificadas pueden publicar. ' + (a.verif_estado === 'pendiente' ? '<b>Tu verificación está en revisión.</b>' : 'Toma 2 minutos.') + '</p>' +
@@ -550,6 +575,7 @@
     // Núcleo (pagos.js): cuenta nueva que aún no hace su primer pago → lo pide antes de publicar el primero.
     if (!id && !a.admin && !a.uso.publicados && window.CFX_PAGOS) {
       const ex = await CFX_PAGOS.revisar({ rpc: (f, x) => Api.rpc(f, x), comoNegocio: true, salirTexto: 'Volver', salir: () => { location.hash = '#/'; } });
+      if (!va()) return;
       if (ex && ex.debe_inicio) { V.innerHTML = '<h1>Publicar estacionamiento</h1><div class="card center"><div style="font-size:48px">🚀</div><h2>Activa tu cuenta para publicar</h2>' +
         '<p class="muted">Con tu primer pago publicas y tienes Premium por ' + ((ex.config.negocio || {}).inicio_dias || 30) + ' días.</p><button class="btn block" id="pubAct">Activar</button></div>';
         $('pubAct').onclick = () => CFX_PAGOS.abrir({ rpc: (f, x) => Api.rpc(f, x), comoNegocio: true, salirTexto: 'Volver', salir: () => { location.hash = '#/'; } }); return; }
@@ -557,7 +583,8 @@
     let e = { fotos: [], vehiculo: 'auto' };
     if (id) {
       cargando();
-      try { e = await Api.rpc('estacionamiento_detalle', { p_id: id }); } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'app'); V.innerHTML = '<div class="vacio">' + esc(er.message) + '</div>'; return; }
+      try { e = await Api.rpc('estacionamiento_detalle', { p_id: id }); } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'app'); if (va()) V.innerHTML = '<div class="vacio">' + esc(er.message) + '</div>'; return; }
+      if (!va()) return;
       if (!e.mio) { location.hash = '#/e/' + id; return; }
     } else if (a.uso.publicados >= a.lim.publicar) {
       V.innerHTML = '<h1>Publicar estacionamiento</h1><div class="card center"><div style="font-size:48px">⭐</div><h2>Llegaste al límite de tu plan</h2>' +
@@ -608,6 +635,7 @@
     const sel = g.Mapa.selector($('pMapa'), st.lat, st.lng, async (la, lo) => {
       st.lat = la; st.lng = lo;
       const r = await g.Mapa.inverso(la, lo);
+      if (!va() || st.lat !== la || st.lng !== lo) return;  // salió, o ya movió el pin a otra parte
       if (r.comuna) $('pCom').value = r.comuna;
       if (!$('pDir').value && r.direccion) $('pDir').value = r.direccion;
     });
@@ -617,6 +645,7 @@
       const q = $('pBus').value.trim(); if (q.length < 3) return;
       try {
         const r = await g.Mapa.buscar(q);
+        if (!va()) return;
         $('pRes').innerHTML = r.length ? r.map((x, i) => '<button type="button" data-i="' + i + '">' + esc(x.nombre) + '</button>').join('') : '<button type="button" disabled>Sin resultados</button>';
         $('pRes').hidden = false;
         $('pRes').onclick = (ev) => { const b = ev.target.closest('button[data-i]'); if (!b) return; const x = r[+b.dataset.i]; sel.mover(x.lat, x.lng); $('pRes').hidden = true; };
@@ -651,8 +680,10 @@
         } });
         Api.empujar(); await Api.refrescar(); g.Mapa.recargar();
         toast(id ? 'Cambios guardados' : '¡Publicado! Ya aparece en el mapa 🎉');
-        location.hash = '#/e/' + nid;
-      } catch (er) { fallo(er); b.disabled = false; b.textContent = id ? 'Guardar cambios' : 'Publicar'; }
+        if (va()) location.hash = '#/e/' + nid;
+      } catch (er) { fallo(er);
+        if (er.cola) { if (va()) location.hash = '#/mas/estacionamientos'; return; }  // ya quedó anotado: con el formulario abierto se publicaba dos veces
+        b.disabled = false; b.textContent = id ? 'Guardar cambios' : 'Publicar'; }
     };
   }
 
@@ -672,7 +703,7 @@
       // G215 🔒: el módulo sin encender va con candado a la pestaña "Apagados"; al encenderlo vuelve solo a su categoría (sin respuesta en 2,5 s = no se marca nada).
       const caja = $('menuMas');
       MENU_LISTO = (async () => {
-      const M = adm ? null : await Promise.race([mods(), new Promise((r) => setTimeout(r, 2500, null))]);
+      const M = adm ? null : await Promise.race([mods().catch(() => null), new Promise((r) => setTimeout(r, 2500, null))]);
       const enc = (k) => (M && M[k] === false ? { dato: '🔒', apagado: true } : {});
       if (!caja.isConnected) return;
       MENU_MAS = window.CFX_MENU.montar(caja, [
@@ -733,14 +764,16 @@
     if (T.querySelector('#pubSinMedio') && window.CFX_COBRO) CFX_COBRO.sinMedios(T.querySelector('#pubSinMedio'), { titulo: 'Tus arrendatarios no pueden pagar en línea.', texto: 'Hoy coordinan el pago por el chat.', ir: '#/mas/links' });
     T.onchange = async (ev) => {
       const s = ev.target.closest('[data-est]'); if (!s) return;
-      try { await Api.rpc('estado_estacionamiento', { p_id: s.dataset.est, p_estado: s.value }); toast('Estado actualizado'); g.Mapa.recargar(); } catch (er) { fallo(er); }
+      const e = r.find((x) => x.id === s.dataset.est);
+      try { await Api.rpc('estado_estacionamiento', { p_id: e.id, p_estado: s.value }); e.estado = s.value; toast('Estado actualizado'); g.Mapa.recargar(); } catch (er) { s.value = e.estado; fallo(er); }
     };
   }
 
   // G84: patentes de mis autos (hasta 5). Se eligen al reservar y el dueño ve cuál llega.
   /* ---------- G94 · 🧩 Módulos ---------- */
   let MODS = null;
-  const mods = async (forzar) => { if (!MODS || forzar) MODS = await Api.rpc('mis_modulos').catch(() => ({})) || {}; return MODS; };
+  // Si falla no se guarda nada: antes un corte de señal dejaba lo pagado como "aún no está activo" hasta recargar.
+  const mods = async (forzar) => { if (!MODS || forzar) MODS = await Api.rpc('mis_modulos') || {}; return MODS; };
   const verModulo = (k) => window.CFX_MODULOS_TIENDA && CFX_MODULOS_TIENDA.probar(k, { rpc: (f, x) => Api.rpc(f, x), alCambiar: () => setTimeout(() => location.reload(), 1500) });
   const sinMod = (T, k, txt) => { T.innerHTML = '<p class="muted small">' + esc(txt) + '</p><div class="aviso">🧩 Este módulo aún no está activo.</div><button class="btn block" id="mVer" style="margin-top:10px">🧩 Ver el módulo</button>'; T.querySelector('#mVer').onclick = () => verModulo(k); };
   function vModulos(T) {
@@ -926,16 +959,19 @@
       '<label>Comentario (opcional)</label><textarea id="cCom" maxlength="200" placeholder="Cuenta tu experiencia"></textarea><button class="btn block" style="margin-top:12px" id="cOk">Enviar calificación</button>');
     const pintar = () => { c.querySelector('#cEst').innerHTML = '★'.repeat(n) + '<span style="color:var(--line)">' + '★'.repeat(5 - n) + '</span>'; };
     c.querySelector('#cEst').onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(); n = Math.min(5, Math.max(1, Math.ceil((e.clientX - r.left) / r.width * 5))); pintar(); };
-    c.querySelector('#cOk').onclick = async () => {
-      try { await Api.rpc('calificar', { p_arriendo: id, p_estrellas: n, p_comentario: c.querySelector('#cCom').value }); cerrarModal(); toast('¡Gracias por calificar!'); if (typeof tab === 'function') tab(); else vReservas(); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); toast(e.message); }
+    c.querySelector('#cOk').onclick = async (ev) => {
+      const b = ev.currentTarget; b.disabled = true;
+      try { await Api.rpc('calificar', { p_arriendo: id, p_estrellas: n, p_comentario: c.querySelector('#cCom').value }); cerrarModal(); toast('¡Gracias por calificar!'); if (typeof tab === 'function') tab(); else vReservas(); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); if (e.cola) cerrarModal(); b.disabled = false; toast(e.message); }
     };
   }
 
   /* ======================= Chat ======================= */
   async function vChats() {
     V.innerHTML = '<h1>Chat</h1><div id="chC"><div class="spin"></div></div>';
+    const va = aqui();
     try {
       const r = await Api.rpc('mis_conversaciones');
+      if (!va()) return;
       $('chC').innerHTML = (!Api.admin() ? '<button class="item" id="chSop" style="width:100%;text-align:left;cursor:pointer;font:inherit"><span class="av" style="--c:#0b1020">🛟</span><div class="grow"><b>Soporte Estaciona</b><div class="small muted">¿Algún problema? Escríbenos aquí</div></div></button><div class="sec-tit">Conversaciones</div>' : '') +
         (r.length ? '<div id="fxCh"></div><div id="chL">' + r.map((c) => '<a class="item" data-ch' + fxA({ leido: c.no_leidos ? 'no' : 'si', fecha: c.ultimo, nombre: (c.otro && c.otro.nombre) || '', buscar: c.texto || '' }) + ' href="#/chat/' + c.id + '">' + avatar(c.otro) + '<div class="grow"><div class="row between"><b class="ell">' + nombreCon(c.otro) + '</b><span class="small muted">' + hace(c.ultimo) + '</span></div>' +
             '<div class="row between"><span class="small muted ell">' + (c.mio ? 'Tú: ' : '') + esc(c.texto || '') + '</span>' + (c.no_leidos ? '<span class="pill" style="background:var(--brand);color:var(--brand-ink)">' + c.no_leidos + '</span>' : '') + '</div></div></a>').join('') + '</div>'
@@ -945,12 +981,13 @@
         grupos: [{ k: 'leido', t: 'Mensajes', todos: 'Todas', op: [['no', 'Sin leer'], ['si', 'Leídas']] }], fecha: true, orden: true });
       U.ponerIconos($('chC'));
       if ($('chSop')) $('chSop').onclick = async () => { try { location.hash = '#/chat/' + await Api.rpc('soporte'); } catch (e) { fallo(e); } };
-    } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); $('chC').innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; }
+    } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); if (va()) $('chC').innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; }
   }
   async function vConversacion(id) {
     cargando();
-    let ultimo = 0, info, lista = [];
-    try { info = await Api.rpc('leer_mensajes', { p_conv: id, p_desde: 0 }); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); V.innerHTML = volver() + '<div class="vacio">' + esc(e.message) + '</div>'; return; }
+    let ultimo = 0, info, lista = []; const va = aqui();
+    try { info = await Api.rpc('leer_mensajes', { p_conv: id, p_desde: 0 }); } catch (e) { window.CFX_ERRORES && CFX_ERRORES.falla(e, 'app'); if (va()) V.innerHTML = volver() + '<div class="vacio">' + esc(e.message) + '</div>'; return; }
+    if (!va()) return;
     const o = info.otro;
     V.innerHTML = '<div class="chat"><div class="chat-cab"><a class="icon-btn" href="#/chat" aria-label="Volver">' + ico('back') + '</a><a href="#/u/' + o.id + '" class="row grow" style="color:var(--ink)">' + avatar(o, 'xs') + '<b class="ell">' + nombreCon(o) + '</b></a>' +
       '<button class="icon-btn" id="cBorrar" aria-label="Borrar conversación">' + ico('trash') + '</button>' +
@@ -967,9 +1004,10 @@
         : info.me_bloqueo ? '<div class="aviso warn small">No puedes escribir a esta persona.</div>'
           : (!Api.admin() && seguidos >= 3 ? '<div class="chat-limite">Enviaste 3 mensajes seguidos. Espera la respuesta para escribir de nuevo.</div>'
             : (!Api.admin() && seguidos > 0 ? '<div class="chat-limite">Puedes enviar ' + (3 - seguidos) + ' mensaje' + (3 - seguidos === 1 ? '' : 's') + ' más antes de la respuesta.</div>' : ''));
-      if ($('cDesb')) $('cDesb').onclick = async (e) => { e.preventDefault(); await Api.rpc('bloquear', { p_usuario: o.id, p_si: false }); info.bloqueado = false; estadoPie(); };
+      if ($('cDesb')) $('cDesb').onclick = async (e) => { e.preventDefault(); try { await Api.rpc('bloquear', { p_usuario: o.id, p_si: false }); info.bloqueado = false; if (va()) estadoPie(); } catch (er) { fallo(er); } };
     };
     const agregar = (ms) => {
+      ms = ms.filter((m) => m.id > ultimo);  // la revisión de cada 5 s y el envío a la vez traían el mismo mensaje dos veces
       if (!ms.length) return;
       const abajo = M.scrollHeight - M.scrollTop - M.clientHeight < 80;
       M.insertAdjacentHTML('beforeend', ms.map((m) => '<div class="burbuja' + (m.mio ? ' mio' : '') + '">' + esc(m.texto) + '<time>' + hora(m.fecha) + (m.mio ? (m.visto ? ' ✓✓' : ' ✓') : '') + '</time></div>').join(''));
@@ -983,11 +1021,11 @@
     $('cForm').onsubmit = async (e) => {
       e.preventDefault();
       const t = $('cTxt').value.trim(); if (!t) return;
-      const b = e.target.querySelector('button'); b.disabled = true;
+      const b = e.target.querySelector('button'), txt = $('cTxt'); if (b.disabled) return; b.disabled = true;
       try {
         await Api.rpc('enviar_mensaje', { p_conv: id, p_texto: t });
-        $('cTxt').value = ''; $('cTxt').style.height = '';
-        Api.empujar(); await refrescar();
+        if (txt.value.trim() === t) txt.value = ''; txt.style.height = '';
+        Api.empujar(); await refrescar().catch(() => {});  // ya se envió: si falla la lectura, lo trae la revisión de 5 s
       } catch (er) { fallo(er); } finally { b.disabled = false; }
     };
     $('cBorrar').onclick = async () => {
@@ -998,13 +1036,14 @@
       $('cBlq').onclick = async () => {
         if (info.bloqueado) return;
         if (!await confirmar('¿Bloquear a ' + o.nombre + '? No podrán escribirse ni arrendarse entre ustedes.', 'Bloquear', true)) return;
-        try { await Api.rpc('bloquear', { p_usuario: o.id, p_si: true }); info.bloqueado = true; estadoPie(); toast('Bloqueado'); } catch (e) { fallo(e); }
+        try { await Api.rpc('bloquear', { p_usuario: o.id, p_si: true }); info.bloqueado = true; if (va()) estadoPie(); toast('Bloqueado'); } catch (e) { fallo(e); }
       };
       $('cDen').onclick = () => denunciar('conversacion', id, 'Conversación con ' + o.nombre);
     }
     // Revisa mensajes nuevos cada 5 s mientras el chat esté abierto (y con la app a la vista).
     async function refrescar() {
       const r = await Api.rpc('leer_mensajes', { p_conv: id, p_desde: ultimo });
+      if (!va()) return;
       info.bloqueado = r.bloqueado; info.me_bloqueo = r.me_bloqueo;
       // Actualiza los ✓✓ de mis mensajes que la otra persona ya vio.
       const mios = lista.filter((x) => x.mio);
@@ -1014,6 +1053,7 @@
       });
       agregar(r.mensajes);
     }
+    clearInterval(pollChat);
     pollChat = setInterval(() => { if (!document.hidden) refrescar().catch(() => {}); }, 5000);
   }
 
@@ -1026,8 +1066,10 @@
     return '<span class="pill gold">⭐ ' + (a.plan_origen === 'prueba' ? 'Prueba Premium' : 'Premium') + ' · ' + (dias <= 1 ? 'último día' : dias + ' días') + '</span>';
   }
   async function vCuenta(T) {
+    const va = aqui(), suelta = !T;
     T = T || V;
     await Api.refrescar();
+    if (suelta ? !va() : !T.isConnected) return;
     const a = Api.cuenta; if (!a) { router(); return; }
     const ver = a.verificado ? '<span class="pill ok">' + ico('shield') + ' Verificado</span>'
       : a.verif_estado === 'pendiente' ? '<span class="pill warn">🕐 Verificación en revisión</span>'
@@ -1079,7 +1121,7 @@
       const ll = c ? c.c : { lat: cfg.CENTRO[0], lng: cfg.CENTRO[1] };
       try { Api.guardar(await Api.rpc('guardar_alerta', { p_lat: ll.lat, p_lng: ll.lng, p_km: +$('aKm').value })); toast('Alerta activada en la zona que estabas viendo en el mapa'); vCuenta(T); } catch (e) { fallo(e); }
     };
-    if ($('aDel')) $('aDel').onclick = async () => { Api.guardar(await Api.rpc('guardar_alerta', { p_lat: null, p_lng: null, p_km: null })); vCuenta(T); };
+    if ($('aDel')) $('aDel').onclick = async () => { try { Api.guardar(await Api.rpc('guardar_alerta', { p_lat: null, p_lng: null, p_km: null })); vCuenta(T); } catch (e) { fallo(e); } };
     if (instalar) { $('cInstWrap').hidden = false; $('cInst').onclick = () => { instalar.prompt(); instalar = null; $('cInstWrap').hidden = true; }; }
     else if (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone) {
       $('cInstWrap').hidden = false; $('cInst').textContent = 'Cómo'; $('cInst').onclick = () => modal('<h2>Instalar en iPhone</h2><p>1. Abre esta página en <b>Safari</b>.<br>2. Toca <b>Compartir</b> (cuadrado con flecha).<br>3. Elige <b>Agregar a inicio</b>.</p>');
@@ -1105,8 +1147,8 @@
     guardar: async (d) => {
       const o = { p_nombre: d.nombre, p_comuna: d.comuna, p_bio: d.bio, p_icono: d.icono || '', p_whatsapp: d.whatsapp };
       if (avatarNuevo !== undefined) o.p_avatar = avatarNuevo;
-      avatarNuevo = undefined;
       await guardarPerfil(o);
+      avatarNuevo = undefined;  // después: si falla, al reintentar la foto sigue
     },
     colores: COLORES_GRATIS, libre: true, color: () => Api.cuenta.color, probarColor: U.aplicarColor,
     guardarColor: async (c) => { U.aplicarColor(c); try { await guardarPerfil({ p_color: c }); } catch (e) { U.aplicarColor(Api.cuenta.color); throw e; } },
@@ -1165,12 +1207,15 @@
 
   /* ======================= Premium ======================= */
   async function vPremium(T) {
+    const va = aqui(), suelta = !T;
     T = T || V;
     const aj = await Api.ajustes(true), a = Api.cuenta;
     const pl = aj.planes || {}, gr = (pl.gratis || {}).limites || {}, pr = (pl.premium || {}).limites || {};
     // Precios: los mismos de las 6 apps (núcleo: cfx_precios; se editan en el Centro de Mando → Pagos).
     // Quien publica paga como negocio; quien solo arrienda, como cliente.
-    const px = await Api.rpc('cfx_precios').catch(() => null) || {}, grupo = a && a.uso && a.uso.publicados > 0 ? 'negocio' : 'cliente';
+    const px = await Api.rpc('cfx_precios').catch(() => null) || {};
+    if (suelta ? !va() : !T.isConnected) return;
+    const grupo = a && a.uso && a.uso.publicados > 0 ? 'negocio' : 'cliente';
     const pz = px[grupo] || {}, an = pz.anual ? { precio: pz.anual } : null;
     const ops = { mes: { precio: pz.mensual || 0, dias: 30, nom: 'Mensual' } };
     if (an) ops.anual = { precio: an.precio, dias: 365, nom: 'Anual' };
@@ -1367,7 +1412,7 @@
   const ALIAS = { '/cuenta': '/mas/cuenta', '/perfil': '/mas/perfil', '/mis': '/reservas', '/mis/publicados': '/mas/estacionamientos',
     '/mis/favoritos': '/mas/favoritos', '/mis/solicitudes': '/reservas/revisar', '/mis/arriendos': '/reservas/mias' };
   function router() {
-    clearInterval(pollChat); pollChat = null;
+    clearInterval(pollChat); pollChat = null; turno++; vencida = 0;
     g.Mapa.limpiar();
     const h0 = location.hash.replace(/^#/, '');
     if (ALIAS[h0]) { location.replace('#' + ALIAS[h0]); return; }
@@ -1413,8 +1458,9 @@
   async function actualizarAhora(btn) {
     if (btn) { btn.disabled = true; btn.textContent = 'Actualizando…'; }
     const limpiar = (async () => {
-      try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map((r) => r.unregister())); } catch (e) { /* nada */ }
+      // G226: primero la copia guardada. El sw.js conserva la versión que encuentra: si quedara, seguiría la vieja.
       try { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'est-fotos' && k !== 'est-teselas').map((k) => caches.delete(k))); } catch (e) { /* nada */ }
+      try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map((r) => r.unregister())); } catch (e) { /* nada */ }
     })();
     await Promise.race([limpiar, new Promise((ok) => setTimeout(ok, 2500))]);
     location.replace(location.pathname + '?v=' + Date.now() + location.hash);
@@ -1489,14 +1535,18 @@
     });
     router();
     registrarSW();
+    setInterval(contadores, 30000);  // siempre: quien entra después de abrir la app también recibe sus avisos
+    // Se subió lo anotado sin internet: la pantalla de reservas muestra cómo quedó (menos si está escribiendo).
+    document.addEventListener('est-cola-subio', () => { contadores(); if (/^\/(r|reservas)(\/|$)/.test(rutaActual) && quieta()) router(); });
+    const va = aqui();
     await Api.refrescar();
     conectarIA(); document.addEventListener('cuenta', conectarIA);
     cabecera();
     const a = Api.cuenta;
     if (a) {
-      U.sincronizarPush(); contadores(); setInterval(contadores, 30000);
+      U.sincronizarPush(); contadores();
       // Términos y privacidad: los pide el núcleo (CFX_LEGAL, ayuda.js) con versión.
-      if (rutaActual && !/^\/?$/.test(rutaActual)) router();
+      if (rutaActual && !/^\/?$/.test(rutaActual) && va() && quieta()) router();
     }
   }
   // G220 🧠 El asistente aquí no anota ventas (los cobros salen solos de las reservas): cambia el estado de tus estacionamientos y guarda patentes.

@@ -54,7 +54,7 @@ async function anotarPushFallido(s: Rpc, errores: unknown[]) {
   for (const [c, n] of Object.entries(cuenta)) await anotarFalla(s, 'push', { message: 'El servicio de push no aceptó el aviso' }, { st: +c, n, r: +c === 429 || +c >= 500 ? n : 0 });
 }
 
-const VERSION = '1.6';
+const VERSION = '1.7';
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -67,7 +67,7 @@ function adminDb() {
 }
 
 // Borra archivos "bucket/ruta" del almacenamiento.
-async function borrarRutas(db: SupabaseClient, rutas: string[]) {
+async function borrarRutas(db: SupabaseClient, rutas: string[], fallaron: string[] = []) {
   const porBucket: Record<string, string[]> = {};
   for (const r of rutas) {
     const i = r.indexOf('/');
@@ -77,7 +77,7 @@ async function borrarRutas(db: SupabaseClient, rutas: string[]) {
   for (const [b, nombres] of Object.entries(porBucket)) {
     for (let i = 0; i < nombres.length; i += 100) {
       const { error } = await db.storage.from(b).remove(nombres.slice(i, i + 100));
-      if (!error) n += Math.min(100, nombres.length - i); else await anotarFalla(db, 'borrar fotos · ' + b, error);
+      if (!error) n += Math.min(100, nombres.length - i); else { fallaron.push(...nombres.slice(i, i + 100).map((x) => b + '/' + x)); await anotarFalla(db, 'borrar fotos · ' + b, error); }
     }
   }
   return n;
@@ -88,18 +88,26 @@ async function procesarPorBorrar(db: SupabaseClient, max = 300) {
   if (error) await anotarFalla(db, 'borrar fotos (por_borrar)', error);
   const rutas = (data || []).map((r: { ruta: string }) => r.ruta);
   if (!rutas.length) return 0;
-  await borrarRutas(db, rutas);
-  await db.from('por_borrar').delete().in('ruta', rutas);
-  return rutas.length;
+  // G226: lo que el almacenamiento no pudo borrar sigue en la lista para la próxima (antes se olvidaba y la foto quedaba para siempre).
+  const fallaron: string[] = [];
+  await borrarRutas(db, rutas, fallaron);
+  const listas = rutas.filter((r) => !fallaron.includes(r));
+  if (listas.length) await db.from('por_borrar').delete().in('ruta', listas);
+  return listas.length;
 }
 
 async function enviarPush(db: SupabaseClient) {
-  const { data: pend, error: ep } = await db.from('notificaciones').select('id, usuario, titulo, cuerpo, url')
+  const { data: cola, error: ep } = await db.from('notificaciones').select('id, usuario')
     .eq('push_pendiente', true).order('id').limit(300);
   if (ep) throw ep;  // G214: antes parecía "nada que enviar"
+  if (!cola?.length) return { enviados: 0 };
+  // G226: los teléfonos se leen antes de marcar (si fallaba, esos avisos se perdían) y marcar ENTREGA los avisos: si dos llamadas llegan juntas, cada aviso sale una vez.
+  const { data: subs, error: es } = await db.from('push_subs').select('endpoint, usuario, p256dh, auth').in('usuario', [...new Set(cola.map((n: { usuario: string }) => n.usuario))]);
+  if (es) { await anotarFalla(db, 'push (push_subs)', es); throw es; }
+  const { data: pend, error: em } = await db.from('notificaciones').update({ push_pendiente: false }).eq('push_pendiente', true)
+    .in('id', cola.map((n: { id: number }) => n.id)).select('id, usuario, titulo, cuerpo, url');
+  if (em) throw em;
   if (!pend?.length) return { enviados: 0 };
-  const ids = pend.map((n: { id: number }) => n.id);
-  await db.from('notificaciones').update({ push_pendiente: false }).in('id', ids);
 
   const { data: aj } = await db.from('ajustes').select('clave, valor').in('clave', ['vapid_public', 'vapid_private']);
   const k = Object.fromEntries((aj || []).map((r: { clave: string; valor: string }) => [r.clave, r.valor]));
@@ -107,9 +115,6 @@ async function enviarPush(db: SupabaseClient) {
   if (!k.vapid_public || !k.vapid_private) return { enviados: 0, error: 'Faltan las claves push (Admin → Ajustes)' };
   webpush.setVapidDetails('mailto:juanjosuecastilloloyola@gmail.com', k.vapid_public, k.vapid_private);
 
-  const usuarios = [...new Set(pend.map((n: { usuario: string }) => n.usuario))];
-  const { data: subs, error: es } = await db.from('push_subs').select('endpoint, usuario, p256dh, auth').in('usuario', usuarios);
-  if (es) await anotarFalla(db, 'push (push_subs)', es);
   let enviados = 0;
   const tareas: Promise<unknown>[] = [], malos: unknown[] = [];
   const anotar: (SubPush & { grupo: string; payload: string })[] = [];
