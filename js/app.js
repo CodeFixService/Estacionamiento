@@ -314,9 +314,10 @@
       (x.saldo_aplicado ? '<tr><td>Saldo a favor usado</td><td>−' + clp(x.saldo_aplicado) + '</td></tr>' : '') +
       '<tr><td>' + (x.monto_pagar < x.total - x.saldo_aplicado ? 'Abono para confirmar' : 'A pagar') + '</td><td><b>' + clp(x.monto_pagar) + '</b></td></tr></table>' +
       (x.nota ? '<p class="small" style="background:var(--card2);padding:8px 10px;border-radius:10px">“' + esc(x.nota) + '”</p>' : '') + b.join('') + '</div>' +
-      '<div class="card"><a class="row" href="#/u/' + o.id + '" style="color:var(--ink)">' + avatar(o) + '<div class="grow"><b>' + nombreCon(o) + '</b><div class="small">' + estrellas(o.calif) + '</div></div></a>' +
+      (o.eliminada ? '<div class="card"><div class="row">' + avatar(o) + '<b class="grow">' + nombreCon(o) + '</b></div></div>'  // G226: ya no hay perfil ni chat
+        : '<div class="card"><a class="row" href="#/u/' + o.id + '" style="color:var(--ink)">' + avatar(o) + '<div class="grow"><b>' + nombreCon(o) + '</b><div class="small">' + estrellas(o.calif) + '</div></div></a>' +
       '<div class="row" style="margin-top:10px"><button class="btn sec grow" id="rChat">' + ico('chat') + ' Chat</button>' +
-      (x.whatsapp ? '<a class="btn sec grow" target="_blank" rel="noopener" href="https://wa.me/' + esc(x.whatsapp.replace(/\D/g, '')) + '">📲 WhatsApp</a>' : '') + '</div></div>' +
+      (x.whatsapp ? '<a class="btn sec grow" target="_blank" rel="noopener" href="https://wa.me/' + esc(x.whatsapp.replace(/\D/g, '')) + '">📲 WhatsApp</a>' : '') + '</div></div>') +
       (!dueno && ['por_pagar', 'en_revision', 'aceptado'].includes(x.estado) ? '<p class="small muted">' + esc(Api.texto('reserva_politica', '')) + '</p>' : '') +
       (acc.length ? '<div class="row">' + acc.join('') + '</div>' : '') +
       (dueno && g84 && x.patente ? '<div id="rFicha"></div>' : '');  // G209 d 📋 ficha técnica del auto (núcleo; sin el módulo queda vacío)
@@ -325,7 +326,7 @@
     if ($('rImg')) U.urlPrivada(x.comprobante).then((u) => { $('rImg').src = u; $('rImg').onclick = () => window.open(u, '_blank'); });
     const recargar = () => { Api.empujar(); contadores(); vReserva(id); };
     const hacer = async (fn, msg) => { try { await fn(); if (msg) toast(msg); recargar(); } catch (er) { fallo(er); } };
-    $('rChat').onclick = () => contactar(o.id);
+    if ($('rChat')) $('rChat').onclick = () => contactar(o.id);
     // G94 🔑 pase QR (solo si el dueño usa Control de acceso y la reserva está aceptada)
     if (x.estado === 'aceptado' && new Date(x.fin) > Date.now()) Api.rpc('pase_arriendo', { p_id: id }).then((cod) => {
       if (!cod || !$('rChat') || $('rPase')) return;

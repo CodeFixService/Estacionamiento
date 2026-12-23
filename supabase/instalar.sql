@@ -275,11 +275,17 @@ language sql stable security definer set search_path = public as $$
     'desde', p.creado)
   from public.perfiles p where p.id = uid
 $$;
+-- G226: igual que _pj, pero si la persona eliminó su cuenta entrega una ficha vacía (el arriendo sigue en el historial del otro).
+create or replace function public._pj_o(uid uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(public._pj(uid), jsonb_build_object('id', uid, 'nombre', 'Cuenta eliminada', 'color', '#64748b', 'calif_n', 0, 'eliminada', true))
+$$;
+revoke all on function public._pj_o(uuid) from public, anon, authenticated;
 
 create or replace function public._notificar(uid uuid, t text, c text, u text, es_chat boolean default false) returns void
 language sql security definer set search_path = public as $$
   insert into public.notificaciones (usuario, titulo, cuerpo, url, chat, leida)
-  values (uid, left(t, 80), left(c, 200), u, es_chat, es_chat)
+  select uid, left(t, 80), left(c, 200), u, es_chat, es_chat where exists (select 1 from public.perfiles where id = uid)  -- G226: la cuenta pudo eliminarse
 $$;
 
 create or replace function public._admin_id() returns uuid
@@ -592,6 +598,7 @@ begin
   end if;
   if p_estrellas not between 1 and 5 then raise exception 'Elige de 1 a 5 estrellas'; end if;
   otro := case when yo.id = a.dueno then a.arrendatario else a.dueno end;
+  if not exists (select 1 from public.perfiles where id = otro) then raise exception 'Esa persona eliminó su cuenta: ya no se puede calificar'; end if;
   insert into public.calificaciones (arriendo, autor, destino, estrellas, comentario)
   values (p_arriendo, yo.id, otro, p_estrellas, left(nullif(trim(p_comentario), ''), 200));
   update public.perfiles set calif_suma = calif_suma + p_estrellas, calif_n = calif_n + 1 where id = otro;
@@ -1787,13 +1794,14 @@ begin
       'orden', case a.estado when 'en_revision' then 0 when 'por_pagar' then 1 when 'pendiente' then 1 when 'aceptado' then 2 else 3 end,
       'est', jsonb_build_object('id', e.id, 'titulo', e.titulo, 'comuna', e.comuna, 'foto', e.fotos[1], 'direccion', e.direccion,
         'lat', e.lat, 'lng', e.lng, 'ph', e.precio_hora, 'pd', e.precio_dia, 'pm', e.precio_mes),
-      'otro', public._pj(case when a.dueno = me then a.arrendatario else a.dueno end),
+      'otro', public._pj_o(case when a.dueno = me then a.arrendatario else a.dueno end),
       'whatsapp', case when a.estado in ('aceptado', 'finalizado', 'en_revision') then
         (select whatsapp from public.perfiles where id = case when a.dueno = me then a.arrendatario else a.dueno end) end,
       'pago', case when a.arrendatario = me and a.estado in ('por_pagar', 'en_revision') then
         (select jsonb_build_object('url', l.url, 'texto', l.texto) from public.links_pago l
          where l.dueno = a.dueno and l.tipo = 'arriendo' and l.activo order by l.slot limit 1) end,
-      'calificado', exists (select 1 from public.calificaciones c where c.arriendo = a.id and c.autor = me)) x
+      'calificado', exists (select 1 from public.calificaciones c where c.arriendo = a.id and c.autor = me)
+        or not exists (select 1 from public.perfiles where id = case when a.dueno = me then a.arrendatario else a.dueno end)) x
     from public.arriendos a join public.estacionamientos e on e.id = a.estacionamiento
     where a.dueno = me or a.arrendatario = me
     order by a.creado desc limit 300) q), '[]');
@@ -1934,7 +1942,7 @@ begin
     'pend_denuncias', (select count(*) from public.denuncias where estado = 'abierta'),
     'pend_pagos', (select count(*) from public.pagos where estado = 'pendiente'),
     'devoluciones', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'titulo', e.titulo, 'monto', coalesce(a.devolver_monto, a.monto_pagar + a.saldo_aplicado),
-        'desde', a.devolver_desde, 'dueno', public._pj(a.dueno), 'arrendatario', public._pj(a.arrendatario)) order by a.devolver_desde)
+        'desde', a.devolver_desde, 'dueno', public._pj(a.dueno), 'arrendatario', public._pj_o(a.arrendatario)) order by a.devolver_desde)
       from public.arriendos a join public.estacionamientos e on e.id = a.estacionamiento
       where a.pago_estado = 'devolver' and a.devolver_desde < now() - make_interval(days => greatest(public._cfg('dias_devolucion'), 1))), '[]'),
     'ingresos_mes', (select coalesce(sum(monto), 0) from public.pagos where estado = 'aprobado'
@@ -2266,7 +2274,7 @@ begin
     'Mis patentes', (select coalesce(jsonb_agg(jsonb_build_object('patente', pt.patente, 'alias', pt.alias)), '[]') from public.patentes pt where pt.usuario = u),
     'Arriendos', (select coalesce(jsonb_agg((to_jsonb(a) - 'comprobante' - 'id' - 'estacionamiento' - 'dueno' - 'arrendatario')
         || jsonb_build_object('estacionamiento', e.titulo, 'yo_soy', case when a.dueno = u then 'dueño' else 'arrendatario' end,
-           'otra_persona', (select nombre from public.perfiles where id = case when a.dueno = u then a.arrendatario else a.dueno end)) order by a.creado), '[]')
+           'otra_persona', coalesce((select nombre from public.perfiles where id = case when a.dueno = u then a.arrendatario else a.dueno end), 'Cuenta eliminada')) order by a.creado), '[]')
       from public.arriendos a join public.estacionamientos e on e.id = a.estacionamiento where a.dueno = u or a.arrendatario = u),
     'Pagos', (select coalesce(jsonb_agg(to_jsonb(g) - 'comprobante' - 'id' - 'usuario' order by g.creado), '[]') from public.pagos g where g.usuario = u));
 end $$;
@@ -5435,7 +5443,7 @@ revoke all on function public.cfx_error_sql(text, text, text) from public, anon,
 --   Mira hasta hace 2 minutos (así ya se sabe si la vuelta siguiente resultó) y como mucho 1 día atrás. De pg_cron se guarda el error y dónde fue, nunca los datos de la fila (DETAIL).
 create or replace function public.cfx_error_tareas() returns int
 language plpgsql security definer set search_path = '' as $$
-declare hasta timestamptz := now() - interval '2 minutes'; desde timestamptz; l jsonb; n int := 0;
+declare hasta timestamptz := now() - interval '2 minutes'; desde timestamptz; l jsonb; n int := 0; sin text;
 begin
   if not (public.cfx_error_conf() ->> 'activo')::boolean then return 0; end if;
   desde := greatest(coalesce((select (valor ->> 'hasta')::timestamptz from public.cfx_salud where clave = 'tareas'), hasta - interval '1 hour'), hasta - interval '1 day');
@@ -5453,15 +5461,23 @@ begin
     if l is not null then n := n + public.cfx_error_lote(l); end if;
   exception when others then raise notice 'Tareas cron sin revisar (%).', sqlerrm;  -- sin pg_cron
   end;
+  -- G226: un 401 por llamar sin permiso dice QUÉ tarea o aviso de tabla llama así (pg_net no guarda quién pidió). Puede ser una creada a mano en Supabase, que este archivo no conoce.
+  begin
+    execute $q$ select ' · sin permiso: ' || string_agg(q, ', ' order by q) from (
+        select 'tarea ' || coalesce(jobname, jobid::text) q from cron.job where active and command ~* 'net\.http_(post|get)' and command !~* 'authorization|cabeceras'
+        union all select 'aviso de la tabla ' || c.relname from pg_trigger g join pg_proc p on p.oid = g.tgfoid join pg_class c on c.oid = g.tgrelid
+          where p.proname = 'http_request' and not g.tgisinternal and encode(g.tgargs, 'escape') !~* 'authorization') x $q$ into sin;
+  exception when others then sin := null;
+  end;
   begin
     execute $q$
       with bien as (select max(created) t from net._http_response where status_code between 200 and 299),
       x as (select status_code st, created u, coalesce(status_code, 0) in (0, 502, 503, 504, 546) and created < (select t from bien) r,
-          case when status_code is null then left(coalesce(nullif(error_msg, ''), 'sin respuesta'), 200)
+          case when status_code is null then left(coalesce(nullif(regexp_replace(error_msg, '^(Timeout of [0-9]+ ms reached).*$', '\1'), ''), 'sin respuesta'), 200)  -- G226: sin los milisegundos exactos, o cada demora sale como un error distinto
             else coalesce(substring(content from '"(?:error|message|msg)" *: *"([^"]{1,200})'), 'sin detalle') end m
         from net._http_response where created > $1 and created <= $2 and (status_code >= 400 or status_code is null))
-      select jsonb_agg(jsonb_build_object('t', 'tarea', 'b', 'pg_net', 'm', coalesce(st || ' · ', '') || m, 'd', 'la base llamó a una función (pg_net)', 'n', n::text, 'r', r::text, 'u', (extract(epoch from u) * 1000)::bigint::text))
-      from (select st, m, count(*) n, count(*) filter (where r) r, max(u) u from x group by st, m order by max(u) desc limit 20) g $q$ into l using desde, hasta;
+      select jsonb_agg(jsonb_build_object('t', 'tarea', 'b', 'pg_net', 'm', coalesce(st || ' · ', '') || m, 'd', 'la base llamó a una función (pg_net)' || case when st = 401 and m ~* 'authorization' then $3 else '' end, 'n', n::text, 'r', r::text, 'u', (extract(epoch from u) * 1000)::bigint::text))
+      from (select st, m, count(*) n, count(*) filter (where r) r, max(u) u from x group by st, m order by max(u) desc limit 20) g $q$ into l using desde, hasta, coalesce(left(sin, 200), '');
     if l is not null then n := n + public.cfx_error_lote(l); end if;
   exception when others then raise notice 'Llamadas de la base sin revisar (%).', sqlerrm;  -- sin pg_net
   end;
@@ -15010,6 +15026,47 @@ begin
     perform public._notificar(a.dueno, '⚡ Pago automático recibido: revísalo', plata || ' por "' || coalesce(t, '') || '": no se pudo sumar el mes (arriendo cerrado o mes ocupado). Devuélvelo desde tu Mercado Pago', '#/r/' || a.id);
   end if;
 end $$;
+
+-- G226 🧾 Quien arrendó elimina su cuenta: antes se borraban sus arriendos y el dueño perdía su historial y sus ganancias.
+--   Ahora los que movieron plata quedan SIN datos de esa persona (id al azar, sin patente, nota, comprobante ni pase); el resto se va como antes.
+--   Lo que estaba activo se cierra: si ya había empezado queda finalizado; si no, cancelado sin devolución (nadie la puede recibir). Se avisa al dueño.
+alter table public.arriendos drop constraint if exists arriendos_arrendatario_fkey;
+create or replace function public._arrendatario_eliminado() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare a public.arriendos; nadie uuid := gen_random_uuid(); empezo boolean; t text;
+begin
+  delete from public.arriendos where arrendatario = old.id and estado in ('pendiente', 'por_pagar', 'rechazado', 'expirado', 'cancelado')
+    and pago_estado not in ('pagado', 'devolver', 'devuelto', 'perdido', 'saldo');
+  for a in select * from public.arriendos where arrendatario = old.id for update loop
+    if a.estado in ('en_revision', 'aceptado') then
+      empezo := a.estado = 'aceptado' and a.inicio <= now();
+      -- Primero el estado, con su id todavía puesto: así 🔔 "se liberó" no toca la cuenta que se está borrando.
+      update public.arriendos set estado = case when empezo then 'finalizado' else 'cancelado' end, fin = case when empezo then least(fin, now()) else fin end,
+        pago_estado = case when empezo then pago_estado when a.monto_pagar + a.saldo_aplicado > 0 then 'perdido' else 'sin_pago' end,
+        motivo = 'Quien arrendó eliminó su cuenta', expira_at = null, actualizado = now() where id = a.id;
+      if a.estado = 'aceptado' and a.modalidad = 'mes' then
+        update public.estacionamientos set estado = 'disponible' where id = a.estacionamiento and estado = 'ocupado'
+          and not exists (select 1 from public.arriendos x where x.estacionamiento = a.estacionamiento and x.estado = 'aceptado' and x.modalidad = 'mes');
+      end if;
+      select titulo into t from public.estacionamientos where id = a.estacionamiento;
+      perform public._notificar(a.dueno, '🚫 Reserva cerrada', 'Quien arrendaba "' || coalesce(t, '') || '" eliminó su cuenta. La reserva sigue en tu historial', '#/r/' || a.id);
+    end if;
+    -- ⚡ Su tarjeta no se sigue cobrando. Si Mercado Pago no responde, la cuenta se borra igual y queda en CM → Salud.
+    if a.modalidad = 'mes' then
+      begin
+        if not public.cfx_mp_neg_sub_cancelar('auto:' || a.id) then perform public.cfx_error_sql('pago automático de una cuenta eliminada', 'Mercado Pago no lo apagó', ''); end if;
+      exception when others then perform public.cfx_error_sql('pago automático de una cuenta eliminada', sqlerrm, sqlstate);
+      end;
+    end if;
+    if a.ext_comprobante is not null then insert into public.por_borrar (ruta) values ('privado/' || a.ext_comprobante) on conflict do nothing; end if;
+    update public.arriendos set arrendatario = nadie, patente = null, nota = null, comprobante = null, pase = null, renovar = false,
+      ext_cantidad = null, ext_monto = null, ext_comprobante = null, ext_at = null where id = a.id;
+  end loop;
+  return old;
+end $$;
+revoke all on function public._arrendatario_eliminado() from public, anon, authenticated;
+drop trigger if exists perfil_arrendatario on public.perfiles;
+create trigger perfil_arrendatario before delete on public.perfiles for each row execute function public._arrendatario_eliminado();
 
 revoke execute on function public._auto_activo(uuid), public.cfx_mp_neg_sub_app(text, text, text, int) from public, anon, authenticated;
 revoke execute on function public.arriendo_mp_auto(uuid, text, text), public.arriendo_mp_auto_revisar(uuid), public.arriendo_mp_auto_quitar(uuid) from public, anon;
