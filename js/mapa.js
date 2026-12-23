@@ -52,13 +52,14 @@
     return L.tileLayer(cfg.TILES, { maxZoom: 19, className: 'tiles-gris' + (g.U.oscuro() ? ' tiles-oscuro' : '') }).addTo(m);
   }
   // Intenta el mapa vectorial; si no dibuja nada en 6 s (o falla), usa OpenStreetMap en gris.
+  const vivo = (m) => m.getContainer().isConnected && (m === mapa || minis.includes(m));  // G225: el mapa chico ya cerrado no se toca (fallaba al cambiar rápido de pantalla)
   function teselas(m) {
     const ref = { capa: null };
-    const respaldo = () => { if (ref.capa === 'raster' || !m.getContainer().isConnected) return; if (ref.capa) { try { m.removeLayer(ref.capa); } catch (e) { /* nada */ } } ref.capa = 'raster'; ref.raster = raster(m); };
+    const respaldo = () => { if (ref.capa === 'raster' || !vivo(m)) return; if (ref.capa) { try { m.removeLayer(ref.capa); } catch (e) { /* nada */ } } ref.capa = 'raster'; ref.raster = raster(m); };
     const reloj = setTimeout(respaldo, 6000);
     Promise.all([cargarMotor(), estiloLimpio()]).then(([hay, st]) => {
       if (!hay) { clearTimeout(reloj); respaldo(); return; }
-      if (ref.capa === 'raster' || !m.getContainer().isConnected) return;
+      if (ref.capa === 'raster' || !vivo(m)) return;
       ref.capa = L.maplibreGL({ style: st, interactive: false, fadeDuration: 0, refreshExpiredTiles: false, attributionControl: false }).addTo(m);
       const gl = ref.capa.getMaplibreMap();
       gl.on('error', (e) => { if (e && e.error && /Failed to fetch|NetworkError|Load failed/i.test(String(e.error.message))) { clearTimeout(reloj); respaldo(); } });
@@ -307,7 +308,7 @@
     teselas(m);
     if (exacta) L.marker([lat, lng], { icon: L.divIcon({ className: 'pin-wrap', html: '<span class="pin sel">📍 Aquí</span>', iconSize: [0, 0] }) }).addTo(m);
     else L.circle([lat, lng], { radius: 250, color: '#2563eb', weight: 2, fillOpacity: 0.12 }).addTo(m);
-    setTimeout(() => m.invalidateSize(), 150);
+    setTimeout(() => { if (minis.includes(m)) m.invalidateSize(); }, 150);
     return m;
   }
   // Mapa para marcar la ubicación al publicar: toca o arrastra el pin.
@@ -326,7 +327,7 @@
     };
     if (lat) poner([lat, lng], false);
     m.on('click', (e) => poner([e.latlng.lat, e.latlng.lng], true));
-    setTimeout(() => m.invalidateSize(), 150);
+    setTimeout(() => { if (minis.includes(m)) m.invalidateSize(); }, 150);
     return { mapa: m, mover(la, lo) { m.setView([la, lo], 17); poner([la, lo], true); } };
   }
 
