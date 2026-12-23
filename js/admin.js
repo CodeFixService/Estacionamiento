@@ -39,8 +39,8 @@
   const VISTAS = {
     async resumen(C) {
       const [r, pide] = await Promise.all([Api.rpc('admin_resumen'), bdPide()]);
+      if (!C.isConnected) return;  // ya está en otra pestaña: antes el resumen atrasado se pintaba encima
       pendientes = { verificaciones: r.pend_verif, denuncias: r.pend_denuncias };
-      C = $('adC');
       const maxR = Math.max(1, ...r.registros.map((x) => x.n));
       C.innerHTML = (pide && Number(r.version_bd || 1) < pide ? '<div class="aviso bad">⚠️ La base de datos está en la versión ' + esc(r.version_bd || '1') + ' y la app espera la ' + pide + '.</div>' + cardBD(String(r.version_bd || '1'), pide) : '') +
         '<div class="cfx-grilla"><a class="op" href="#/admin/verificaciones"><span style="font-size:24px">🪪</span>Verificaciones' + (r.pend_verif ? '<i class="badge on">' + r.pend_verif + '</i>' : '') + '<small class="muted">Identidades por revisar</small></a>' +
@@ -81,10 +81,12 @@
         const cp = e.target.closest('[data-copiar]');
         if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copiar); toast('Copiado'); } catch (er) { /* nada */ } return; }
         const b = e.target.closest('[data-ap]'); if (!b) return;
-        const uid = b.closest('[data-u]').dataset.u, ok = b.dataset.ap === '1';
+        const bs = b.parentNode.querySelectorAll('button'), uid = b.closest('[data-u]').dataset.u, ok = b.dataset.ap === '1';
+        if (b.disabled) return;
         let motivo = null;
         if (!ok) { motivo = await U.pedirTexto('Motivo del rechazo', 'Ej: La foto de la cédula está borrosa / el RUT no coincide', 'Rechazar'); if (motivo == null) return; }
-        try { await Api.rpc('admin_resolver_verificacion', { p_id: uid, p_aprobar: ok, p_motivo: motivo }); Api.empujar(); toast(ok ? 'Aprobada ✅' : 'Rechazada'); vista('verificaciones'); } catch (er) { window.CFX_ERRORES && CFX_ERRORES.falla(er, 'admin'); toast(er.message); }
+        bs.forEach((x) => { x.disabled = true; });
+        try { await Api.rpc('admin_resolver_verificacion', { p_id: uid, p_aprobar: ok, p_motivo: motivo }); Api.empujar(); toast(ok ? 'Aprobada ✅' : 'Rechazada'); if (C.isConnected) vista('verificaciones'); } catch (er) { bs.forEach((x) => { x.disabled = false; }); window.CFX_ERRORES && CFX_ERRORES.falla(er, 'admin'); toast(er.message); }
       };
     },
 
@@ -127,11 +129,12 @@
     async usuarios(C) {
       // QA 1.8.27: barra universal (núcleo filtro.js); la búsqueda y el filtro van al servidor (la lista viene de a 50).
       C.innerHTML = '<div id="uFx"></div><div id="uL"><div class="spin"></div></div><button class="btn line block" id="uMas" hidden style="margin-top:10px">Ver más</button>';
-      let off = 0, t, fxU = null;
+      let off = 0, t, fxU = null, ped = 0;
       const cargar = async (mas) => {
-        off = mas ? off + 50 : 0;
+        const n = ++ped, o0 = off; off = mas ? off + 50 : 0;
         const e = fxU ? fxU.estado : { q: '', g: {} };
-        const r = await Api.rpc('admin_usuarios', { p_q: e.q || '', p_filtro: e.g.f || '', p_off: off });
+        let r; try { r = await Api.rpc('admin_usuarios', { p_q: e.q || '', p_filtro: e.g.f || '', p_off: off }); } catch (er) { if (n === ped) off = o0; throw er; }
+        if (n !== ped || !C.isConnected) return;  // llegó tarde: ya buscó otra cosa o salió
         const html = r.map((u) => '<div class="card" style="margin-top:10px" data-id="' + u.id + '" data-n="' + esc(u.nombre) + '"><div class="row">' + avatar(u) + '<div class="grow"><b>' + nombreCon(u) + '</b>' + (u.suspendido ? ' <span class="pill bad">Suspendido</span>' : '') +
           '<div class="small muted ell">' + esc(u.email) + (u.rut && u.rut[0] !== 'X' ? ' · RUT ' + esc(U.rutFormato(u.rut)) : '') + '</div>' +
           '<div class="small">' + (u.admin ? 'Administrador' : u.premium ? '⭐ ' + (u.plan_origen === 'prueba' ? 'Prueba' : 'Premium') + (u.premium_hasta && !/infinity/i.test(String(u.premium_hasta)) ? ' hasta ' + fecha(u.premium_hasta) : ' de por vida') : 'Gratis') +
@@ -178,11 +181,12 @@
 
     async estacionamientos(C) {
       C.innerHTML = '<div class="row" style="gap:8px;margin-bottom:10px"><a class="btn line grow" href="#/">🗺️ Ver mapa</a><a class="btn grow" href="#/publicar">＋ Agregar</a></div><div id="eFx"></div><div id="eL"><div class="spin"></div></div><button class="btn line block" id="eMas" hidden style="margin-top:10px">Ver más</button>';
-      let off = 0, t, fxE = null, q = '';
+      let off = 0, t, fxE = null, q = '', ped = 0;
       const fxA = (a) => Object.keys(a).map((k) => ' data-cfx-' + k + '="' + esc(String(a[k] == null ? '' : a[k])) + '"').join('');
       const cargar = async (mas) => {
-        off = mas ? off + 50 : 0;
-        const r = await Api.rpc('admin_estacionamientos', { p_q: q, p_off: off });
+        const n = ++ped, o0 = off; off = mas ? off + 50 : 0;
+        let r; try { r = await Api.rpc('admin_estacionamientos', { p_q: q, p_off: off }); } catch (er) { if (n === ped) off = o0; throw er; }
+        if (n !== ped || !C.isConnected) return;
         const html = r.map((e) => '<div class="card" style="margin-top:10px" data-id="' + e.id + '"' + fxA({ est: e.estado, comuna: e.comuna || '', fecha: e.creado, nombre: e.titulo, vistas: e.vistas || 0 }) + '><a class="row" href="#/e/' + e.id + '" style="color:var(--ink)">' + imgMini(e.foto) + '<div class="grow"><b>' + esc(e.titulo) + '</b>' +
           '<div class="small muted">' + esc(e.direccion) + (e.comuna ? ', ' + esc(e.comuna) : '') + '</div><div class="small">' + esc(g.App.precioTxt(e)) + ' · ' + e.vistas + ' visitas</div>' +
           '<div class="small">Dueño: ' + esc(e.dueno) + ' · ' + fecha(e.creado) + ' · <span class="pill ' + g.App.ESTADO_EST[e.estado][0] + '">' + g.App.ESTADO_EST[e.estado][1] + '</span></div></div></a>' +
