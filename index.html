@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<link rel="preconnect" href="https://wphxtspicejywwzlbuux.supabase.co" crossorigin>
 <title>Estaciona</title>
 <meta name="description" content="Arrienda o publica estacionamientos en Santiago. Personas verificadas, mapa interactivo y chat seguro.">
 <meta name="theme-color" content="#2563eb">
@@ -18,21 +19,30 @@
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/tema.css">
 <script>window.CFX_ANTES=[];["error","unhandledrejection"].forEach(function(t){addEventListener(t,CFX_ANTES[t]=function(e){CFX_ANTES.push([t,e])},true)})</script>
+<script>
+// G227 🚀 Lo que esta pantalla pide siempre al abrir sale al tiro, mientras carga el resto (núcleo adelanto.js; solo lecturas).
+window.CFX_PIDE = { sesion: 'est-auth', lista: () => ['mi_cuenta', 'contadores', 'cfx_modulos'] };
+</script>
 <script defer fetchpriority="high" src="js/errores.js"></script>
 <script defer fetchpriority="high" src="js/cola.js"></script>
 <script defer fetchpriority="high" src="js/equipos.js"></script>
 <script defer fetchpriority="high" src="js/seguro.js"></script>
 <script defer fetchpriority="high" src="js/carga.js"></script>
 <script defer fetchpriority="high" src="js/humano.js"></script>
+<script defer fetchpriority="high" src="js/tarde.js" data-falta="pagos vitrina respaldo modulos"></script>
 <script>
   // Tema antes de pintar (sin parpadeo).
   try {
     var t = localStorage.getItem('est:tema'); if (t) document.documentElement.dataset.theme = t;
     var c = localStorage.getItem('est:color'); if (c) document.documentElement.style.setProperty('--brand', c);
   } catch (e) {}
+  // G227 🚀 Se abre en el mapa: su motor se va bajando desde ya, detrás de lo demás (js/mapa.js cargarMotor lo usa).
+  if (/^(#\/?|#\/e\/.*)?$/.test(location.hash)) ['maplibre-gl', 'leaflet-maplibre-gl'].forEach(function (n) {
+    var l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.href = 'vendor/' + n + '.js'; l.setAttribute('fetchpriority', 'low'); document.head.appendChild(l);
+  });
 </script>
 </head>
-<body>
+<body class="cfx-con-barra">
 <header class="top">
   <a href="#/" class="logo" aria-label="Estaciona, inicio"><span class="logo-p" aria-hidden="true"></span><b>Estaciona</b></a>
   <div class="top-acc">
@@ -79,31 +89,27 @@
 <div id="toast" role="status"></div>
 
 <script defer fetchpriority="high" src="js/config.js"></script>
+<script defer fetchpriority="high" src="js/adelanto.js"></script>
 <script defer fetchpriority="high" src="vendor/supabase.js"></script>
 <script defer fetchpriority="high" src="vendor/leaflet.js"></script>
 <!-- G198: maplibre-gl.js y leaflet-maplibre-gl.js se cargan recién al abrir un mapa (js/mapa.js cargarMotor) -->
 <script defer fetchpriority="high" src="vendor/leaflet.markercluster.js"></script>
-<script defer fetchpriority="high" src="vendor/qrcode.js"></script>
+<!-- G227: vendor/qrcode.js y js/admin.js se piden al abrir un QR o el panel (js/base.js traerJs) -->
 <script defer fetchpriority="high" src="js/base.js"></script>
 <script defer fetchpriority="high" src="js/mapa.js"></script>
 <script defer fetchpriority="high" src="js/filtro.js"></script>
 <script defer fetchpriority="high" src="js/app.js"></script>
-<script defer fetchpriority="high" src="js/admin.js"></script>
 <script defer fetchpriority="high" src="js/iconos.js"></script>
 <script defer fetchpriority="high" src="js/instalar.js"></script>
 <script defer fetchpriority="high" src="js/barra.js"></script>
 <script defer fetchpriority="high" src="js/auto.js"></script>
 <script defer fetchpriority="high" src="js/fotos.js"></script>
 <script defer fetchpriority="high" src="js/voz.js"></script>
-<script defer fetchpriority="high" src="js/respaldo.js"></script>
-<script defer fetchpriority="high" src="js/pagos.js"></script>
 <script defer fetchpriority="high" src="js/verificar.js"></script>
 <script defer fetchpriority="high" src="js/premium.js"></script>
 <script defer fetchpriority="high" src="js/ayuda.js"></script>
 <script defer fetchpriority="high" src="js/datos.js"></script>
-<script defer fetchpriority="high" src="js/vitrina.js"></script>
 <script defer fetchpriority="high" src="js/ui.js"></script>
-<script defer fetchpriority="high" src="js/modulos.js"></script>
 <script defer fetchpriority="high" src="js/limpiar.js"></script>
 <script defer fetchpriority="high" src="js/buscar.js"></script>
 <script defer fetchpriority="high" src="js/empresa.js"></script>

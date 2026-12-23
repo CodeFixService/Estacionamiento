@@ -1,12 +1,14 @@
 /* Service worker de Estaciona: guarda la app en el celular para que abra rápido.
    Al publicar una versión nueva, cambia VERSION: la app muestra "Actualizar". */
 const VERSION = 'est-2.14.57';
+// G227: la lista no lleva los íconos de 512 (los pide el teléfono al instalar) ni las letras que casi nadie usa: la elegida se guarda al usarla.
+//   'x/' ya es la página 'x/index.html': no se baja dos veces. 'no-cache' = pregunta si cambió; lo que ya bajó la página no se baja de nuevo.
 const ARCHIVOS = [
-  './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/config.js', 'js/publica.js', 'js/ayuda-mas.js', 'js/errores.js', 'js/cola.js', 'js/empresa.js', 'js/buscar.js', 'js/limpiar.js', 'js/equipos.js', 'js/filtro.js', 'css/vendor/letras/inter.woff2', 'css/vendor/letras/roboto.woff2', 'css/vendor/letras/open-sans.woff2', 'css/vendor/letras/montserrat.woff2', 'css/vendor/letras/nunito.woff2', 'js/ui.js', 'css/vendor/bootstrap-utilities.min.css', 'js/seguro.js', 'js/vitrina.js', 'js/datos.js', 'js/carga.js', 'js/ayuda.js', 'js/midominio.js', 'js/ia.js', 'js/ficha.js', 'js/arriendos.js', 'js/est-motor.js', 'js/est-importador.js', 'js/est-links.js', 'js/estudio.js', 'js/recurrente.js', 'js/cierre.js', 'js/qr.js', 'js/comprobante.js', 'js/modulos.js', 'js/premium.js', 'js/humano.js', 'js/verificar.js', 'js/pagos.js', 'js/respaldo.js', 'js/voz.js', 'js/fotos.js', 'js/auto.js', 'js/barra.js', 'css/tema.css', 'js/base.js', 'js/iconos.js', 'js/instalar.js', 'js/mapa.js', 'js/app.js', 'js/admin.js',
+  './', 'manifest.webmanifest', 'css/app.css',
+  'js/config.js', 'js/adelanto.js', 'js/tarde.js', 'js/publica.js', 'js/ayuda-mas.js', 'js/errores.js', 'js/cola.js', 'js/empresa.js', 'js/buscar.js', 'js/limpiar.js', 'js/equipos.js', 'js/filtro.js', 'css/vendor/letras/inter.woff2', 'js/ui.js', 'css/vendor/bootstrap-utilities.min.css', 'js/seguro.js', 'js/vitrina.js', 'js/datos.js', 'js/carga.js', 'js/ayuda.js', 'js/midominio.js', 'js/ia.js', 'js/ficha.js', 'js/arriendos.js', 'js/est-motor.js', 'js/est-importador.js', 'js/est-links.js', 'js/estudio.js', 'js/recurrente.js', 'js/cierre.js', 'js/qr.js', 'js/comprobante.js', 'js/modulos.js', 'js/premium.js', 'js/humano.js', 'js/verificar.js', 'js/pagos.js', 'js/respaldo.js', 'js/voz.js', 'js/fotos.js', 'js/auto.js', 'js/barra.js', 'css/tema.css', 'js/base.js', 'js/iconos.js', 'js/instalar.js', 'js/mapa.js', 'js/app.js', 'js/admin.js',
   'vendor/supabase.js', 'vendor/591.supabase.js', 'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/leaflet-maplibre-gl.js',
   'vendor/leaflet.markercluster.js', 'vendor/MarkerCluster.css', 'vendor/qrcode.js',
-  'icons/icon-192.png', 'icons/icon-512.png'
+  'icons/icon-192.png'
 ];
 
 // G226: si en este teléfono ya hay una versión guardada, se conserva (solo se baja lo que falte): la nueva llega con "Actualizar", cuando se libera.
@@ -14,7 +16,7 @@ const ARCHIVOS = [
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then(async (c) => {
     const hay = await Promise.all(ARCHIVOS.map((f) => c.match(f))), i = ARCHIVOS.indexOf('js/config.js');
-    await c.addAll((hay[i] ? ARCHIVOS.filter((f, k) => !hay[k]) : ARCHIVOS).map((f) => new Request(f, { cache: 'reload' })));
+    await c.addAll((hay[i] ? ARCHIVOS.filter((f, k) => !hay[k]) : ARCHIVOS).map((f) => new Request(f, { cache: 'no-cache' })));
   }));
 });
 
@@ -64,14 +66,14 @@ self.addEventListener('fetch', (e) => {
   }
   if (url.origin !== location.origin) return;
   e.respondWith(caches.open(VERSION).then(async (c) => {
-    const hit = await c.match(req, { ignoreSearch: true });
+    const hit = await c.match(req, { ignoreSearch: true }) || (/\/index\.html$/.test(url.pathname) && await c.match(url.pathname.replace(/index\.html$/, '')));
     if (hit) return hit;
     try {
       const res = await fetch(req);
-      if (res.ok && ARCHIVOS.some((f) => url.pathname.endsWith('/' + f.replace('./', '')))) c.put(req, res.clone());
+      if (res.ok && (/\/vendor\/letras\//.test(url.pathname) || ARCHIVOS.some((f) => url.pathname.endsWith('/' + f.replace('./', ''))))) c.put(req, res.clone());
       return res;
     } catch (err) {
-      return (req.mode === 'navigate' && await c.match('index.html')) || Response.error();  // solo las pantallas: una foto o un .js no se cambia por la página
+      return (req.mode === 'navigate' && await c.match('./')) || Response.error();  // solo las pantallas: una foto o un .js no se cambia por la página
     }
   }));
 });

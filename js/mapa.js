@@ -43,6 +43,8 @@
     if (g.maplibregl && L.maplibreGL) return Promise.resolve(true);
     if (!motor) {
       const pon = (src) => new Promise((ok, mal) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = mal; document.head.appendChild(s); });
+      // G227: el segundo archivo se va bajando mientras llega el primero (antes esperaba su turno).
+      const pre = document.createElement('link'); pre.rel = 'preload'; pre.as = 'script'; pre.href = 'vendor/leaflet-maplibre-gl.js'; document.head.appendChild(pre);
       motor = pon('vendor/maplibre-gl.js').then(() => pon('vendor/leaflet-maplibre-gl.js')).then(() => !!(g.maplibregl && L.maplibreGL))
         .catch(() => { motor = null; return false; });
     }
@@ -150,17 +152,20 @@
     chips();
   }
 
+  let pidiendo = null;  // G227: zona que ya viene en camino (al abrir se pedía 2 veces la misma)
   async function cargar(forzar) {
     if (!mapa) return;
     const b = mapa.getBounds();
     if (!forzar && cargado && cargado.contains(b) && Date.now() - ultimaCarga < 90000) return pintar();
-    const p = b.pad(0.35), n = ++pedido;  // la respuesta atrasada de otra zona no tapa la de ahora
+    if (!forzar && pidiendo && pidiendo.contains(b)) return;
+    const p = b.pad(0.35), n = ++pedido; pidiendo = p;  // n: la respuesta atrasada de otra zona no tapa la de ahora
     try {
       const r = await g.Api.rpc('mapa', { p_s: p.getSouth(), p_w: p.getWest(), p_n: p.getNorth(), p_e: p.getEast() });
       if (n !== pedido) return;
       datos = r || []; cargado = p; ultimaCarga = Date.now();
       pintar();
     } catch (e) { if (n !== pedido) return; window.CFX_ERRORES && CFX_ERRORES.falla(e, 'mapa'); toast(e.message); }
+    if (pidiendo === p) pidiendo = null;
   }
 
   function lista() {
