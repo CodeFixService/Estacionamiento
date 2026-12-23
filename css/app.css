@@ -337,3 +337,69 @@ input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 4px var(--brand-so
 @media (max-width: 359px) { .grid2 { grid-template-columns: 1fr; } } /* G94: a 320 px el formulario de reserva no cabía en 2 columnas */
 @media (max-width: 419px) { .galeria { margin: 0; padding: 0; } } /* G141: a 360 px la galería sin fotos se salía 4 px (el borde de la vista no siempre es 16 px) */
 @media (max-width: 359px) { .acciones { gap: 4px; } .acciones .btn:not(.grow) { padding-left: 9px; padding-right: 9px; } .acciones .btn.grow { min-width: 0; padding-left: 10px; padding-right: 10px; } } /* G104: a 320 px "Reservar" se cortaba en la ficha */ /* G94: a 320 px la galería de la ficha se salía 4 px */
+
+/* ===== G228 📐 Todo cuadradito (medido con centromando/pruebas/alineado.js). Solo aspecto. ===== */
+/* Letra de color: legible en claro y oscuro (variables de tema.css). El azul de los botones no cambia. */
+:root { --cfx-marca-osc: 90%; }
+a { color: var(--cfx-marca-tx, var(--brand)); }
+.err, .pill.bad { color: var(--cfx-mal-tx, var(--bad)); }
+.pill.brand { color: color-mix(in srgb, var(--cfx-marca-tx, var(--brand)) 85%, var(--ink)); }
+.burbuja time { font-size: 11px; opacity: .85; }
+.burbuja.mio time { opacity: 1; }
+/* Botones: ícono del mismo porte, una sola separación (se sumaban dos) y del color de la letra si el botón es de color. */
+html .btn { gap: 8px; }
+.btn > .ico { width: 20px; height: 20px; }
+.btn.small > .ico { width: 18px; height: 18px; }
+html .btn > .ic-e { margin-right: 0; }
+html .btn:not(.sec, .line) > .ic-e:not(#x) { color: inherit !important; }
+h2 > .ico { margin-right: 6px; vertical-align: -4px; }
+html :is(.btn[aria-label], .acciones .btn:not(.grow)):has(> .ico:only-child) { width: 44px; height: 44px; padding: 0; border-radius: 50%; flex: none; }
+html a.btn.sec.small[href^="#/u/"]:has(> .ico:only-child) { width: 40px; height: 40px; padding: 0; border-radius: 50%; flex: none; }
+[style*="color:var(--bad)"] { color: var(--cfx-mal-tx, var(--bad)) !important; }
+/* Dedo: 40 px. */
+.chips-filtro button, .tabs a, .tabs button { min-height: 40px; }
+.seg a, .seg button { padding-block: 10px; }
+.color-op { width: 40px; height: 40px; }
+.foto-ed button { overflow: visible; }
+.foto-ed button::before { content: ""; position: absolute; inset: -4px -4px -10px -10px; }
+/* Filas: campo y botón, o dos botones, de la misma altura. */
+.row:has(> :is(input, select)):has(> .btn), .row:has(> .btn.grow ~ .btn.grow) { align-items: stretch; }
+.row.between > b + b { white-space: nowrap; flex: none; }
+.card.center > .row { flex-wrap: wrap; }
+/* Aire entre tarjetas y lo que sigue (quedaban pegados). */
+.vista > .card + :is(.row, .btn, p), .vista > .row + #rFicha:not(:empty), .vista > .card + #rFicha:not(:empty) { margin-top: 12px; }
+.aviso > .btn.small[style*="margin-left"] { display: flex; width: fit-content; margin: 8px 0 0 !important; }
+/* "🔒 Premium" en su propia línea: tapaba el texto de la tarjeta. */
+.candado { padding-top: 40px; }
+.candado::after { right: auto; left: 16px; top: 12px; }
+.check > .ic-e { margin-right: 0; height: 20px; }
+/* "Configura cómo te pagan: link o ⚡ Mercado Pago" se partía en columnas. */
+#rsC > .card > a.row { display: block; padding: 2px 0; }
+.pin { width: max-content; }
+.galeria img:not([src]) { content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='3'/%3E"); }  /* sin foto: el navegador le dibujaba un marco */
+@media (max-width: 480px) {
+  .precio { flex: 1 1 auto; }
+  /* Reservas: el estado va debajo; nombre, fecha y monto usan todo el ancho (el monto se partía). */
+  .card[data-ar] > .row { flex-wrap: wrap; }
+  .card[data-ar] > .row > .grow { flex: 1 1 120px; }
+  .card[data-ar] > .row > .grow + div { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; padding-left: 60px; }
+  .card[data-ar] > .row > .grow + div > div { margin: 0 !important; }
+}
+@media (max-width: 359px) {
+  .grid2:has(> div > label) { row-gap: 0; }
+  .acciones:has(> :nth-child(5)) .btn:not(.grow) { width: 40px !important; height: 40px !important; min-height: 40px; min-width: 40px; }
+  .acciones:has(> :nth-child(5)) .btn.grow { gap: 6px; height: 40px; min-height: 40px; padding-block: 0; }
+}
+/* Computador: la foto única ocupa el ancho de la ficha, la ficha técnica calza con las demás tarjetas y el mapa (con su lista) parte después del menú lateral, que tapaba la mitad de la lista. */
+@media (min-width: 600px) { .galeria img:only-child { max-width: none; aspect-ratio: 2 / 1; } }
+#rFicha > * { max-width: none; width: 100%; }
+@media (min-width: 900px) {
+  body:has(> nav.cfx-barra) > .mapa-vista { left: 220px; bottom: 0; }
+}
+/* Estrellas en modo claro: el dorado puro daba 2,0 sobre blanco. */
+html:not([data-theme="dark"]) { --estrella: #b45309; }
+@media (prefers-color-scheme: dark) { html:not([data-theme="light"]) { --estrella: var(--gold); } }
+.estrellas { color: var(--estrella, var(--gold)); }
+#cEst { color: var(--estrella, var(--gold)) !important; }
+/* Con una hoja abierta, la barra de arriba queda detrás del fondo oscuro, como en las otras apps (iba encima, clara). */
+html.cfx-hoja-on header.top { z-index: 40; }
