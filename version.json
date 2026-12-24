@@ -1,6 +1,6 @@
 {
-  "version": "2.122",
+  "version": "2.123",
   "bd": 111,
   "funcion": "1.7",
-  "notas": "🎨 Todo cuadradito: botones parejos, montos enteros y, en el computador, la lista del mapa se ve completa. · 🚀 Más velocidad: el mapa aparece antes y la app pesa menos al instalarla. · 🔎 Revisión completa: abre sin internet con lo guardado, dos personas no pueden tomar la misma hora, y el dueño conserva su historial de arriendos. · 🎯 Ajuste fino: el mapa y los links de pago ya no fallan, y las etiquetas se leen mejor en modo claro."
+  "notas": "🩺 La app ya no anota fallas falsas al instalarla con mala señal. · 🎨 Todo cuadradito: botones parejos, montos enteros y, en el computador, la lista del mapa se ve completa. · 🚀 Más velocidad: el mapa aparece antes y la app pesa menos al instalarla. · 🔎 Revisión completa: abre sin internet con lo guardado, dos personas no pueden tomar la misma hora, y el dueño conserva su historial de arriendos. · 🎯 Ajuste fino: el mapa y los links de pago ya no fallan, y las etiquetas se leen mejor en modo claro."
 }
