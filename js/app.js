@@ -700,7 +700,7 @@
       V.innerHTML = '<div id="menuMas"></div>';
       const en = (fn) => (z) => { Promise.resolve(fn(z)).catch((e) => { z.innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; }); };
       const g = 'Tus estacionamientos', adm = Api.admin();
-      // G215 🔒: el módulo sin encender va con candado a la pestaña "Apagados"; al encenderlo vuelve solo a su categoría (sin respuesta en 2,5 s = no se marca nada).
+      // G215 🔒: el módulo sin encender no sale (G229): si se vende está en 🛒 Adquirir módulos; al encenderlo aparece solo en su categoría (sin respuesta en 2,5 s = no se marca nada).
       const caja = $('menuMas');
       MENU_LISTO = (async () => {
       const M = adm ? null : await Promise.race([mods().catch(() => null), new Promise((r) => setTimeout(r, 2500, null))]);
@@ -711,7 +711,7 @@
         !adm && { k: 'links', ico: '💳', t: 'Links de pago', grupo: g, abrir: en(vLinks) },
         !adm && { k: 'favoritos', ico: '❤️', t: 'Favoritos', grupo: 'Tus autos', abrir: en(vFavoritos) },
         !adm && { k: 'estadisticas', ...(Api.puede('estadisticas') ? {} : { dato: '🔒 PRO', apagado: true }), ico: '📊', t: 'Estadísticas', grupo: g, abrir: en(vEstadisticas) },
-        !adm && { k: 'modulos', ico: '🧩', t: 'Módulos', d: 'Destacado, acceso QR, tarifas, lista de espera…', grupo: g, abrir: en(vModulos) },
+        !adm && { k: 'modulos', ico: '🛒', t: 'Adquirir módulos', d: 'Combos y módulos sueltos', grupo: 'Tu plan', abrir: en(vModulos) },
         !adm && { k: 'acceso', ...enc('acceso'), ico: '🔑', t: 'Control de acceso', d: 'Valida el pase QR de cada reserva', grupo: g, abrir: en(vAcceso) },
         !adm && { k: 'descuentos', ...enc('descuentos'), ico: '🏷️', t: 'Descuento por estadía larga', grupo: g, abrir: en(vDescuentos) },
         !adm && { k: 'ganancias', ...enc('ganancias'), ico: '💰', t: 'Ganancias y ocupación', grupo: g, abrir: en(vGanancias) },
@@ -735,7 +735,7 @@
         !adm && { k: 'patentes', ico: '🔢', t: 'Mis patentes', d: 'Los autos con los que reservas', grupo: 'Tus autos', abrir: en(vPatentes) },
         !adm && { k: 'premium', ico: '⭐', t: 'Mi plan', dato: Api.cuenta.premium ? (Api.cuenta.plan_origen === 'prueba' ? 'Prueba' : 'Premium') : 'Free', grupo: 'Tu plan', abrir: en(vPremium) },
         { k: 'cuenta', ico: 'cuenta', t: 'Mi cuenta', d: 'QR, alerta de zona, respaldo y versión', grupo: 'Configuración', abrir: en(vCuenta) }
-      ], { categorias: true, nombres: { negocio: g } });  // G207 🗂️ categorías universales (núcleo CFX_CATEGORIAS)
+      ], { categorias: true });  // G229 🗂️ 3 categorías universales (núcleo CFX_CATEGORIAS)
       })();
     }
     await MENU_LISTO;
@@ -777,7 +777,7 @@
   const verModulo = (k) => window.CFX_MODULOS_TIENDA && CFX_MODULOS_TIENDA.probar(k, { rpc: (f, x) => Api.rpc(f, x), alCambiar: () => setTimeout(() => location.reload(), 1500) });
   const sinMod = (T, k, txt) => { T.innerHTML = '<p class="muted small">' + esc(txt) + '</p><div class="aviso">🧩 Este módulo aún no está activo.</div><button class="btn block" id="mVer" style="margin-top:10px">🧩 Ver el módulo</button>'; T.querySelector('#mVer').onclick = () => verModulo(k); };
   function vModulos(T) {
-    T.innerHTML = '<p class="muted small">Suma solo lo que te sirve. Con Premium pagas menos.</p><div id="modZona"></div>';
+    T.innerHTML = '<p class="muted small">Elige un combo o suma solo lo que te sirve.</p><div id="modZona"></div>';
     if (window.CFX_MODULOS_TIENDA) CFX_MODULOS_TIENDA.montar(T.querySelector('#modZona'), { rpc: (f, x) => Api.rpc(f, x), alCambiar: () => setTimeout(() => location.reload(), 1500) }).cargar();
   }
   // 🔑 Control de acceso: escribe o escanea el pase → ✅ vigente / ⛔ → anota entrada o salida.
@@ -1252,7 +1252,7 @@
         free: { nombre: (pl.gratis || {}).nombre || 'Gratis', descripcion: (pl.gratis || {}).descripcion, beneficios: ((pl.gratis || {}).beneficios || []).length ? pl.gratis.beneficios : ['Buscar y arrendar estacionamientos', 'Publicar ' + v(gr.publicar) + ' estacionamiento(s)', v(gr.arrendar) + ' arriendo(s) activo(s) a la vez', v(gr.fotos) + ' foto(s) por estacionamiento'] },
         premium: { nombre: (pl.premium || {}).nombre || 'Premium', descripcion: Api.texto('premium_texto', ''), beneficios: (pl.premium || {}).beneficios || [], mensual: pz.mensual || 0, anual: pz.anual || 0 },
         comparar: filas.map((f) => [f[0], v(gr[f[1]]), v(pr[f[1]])]), extra: ex, pie: Api.texto('pago_instrucciones', ''),
-        modulos: Api.logueado() && !!window.CFX_MODULOS_TIENDA && { alCambiar: () => setTimeout(() => location.reload(), 1500) } });
+        combos: Api.logueado() && window.CFX_MODULOS_TIENDA ? () => { if (location.hash === '#/mas/modulos') MENU_MAS && MENU_MAS.abrir('modulos'); else location.hash = '#/mas/modulos'; } : null });  // G229: Premium se compra como combo; los módulos, en su hoja
       U.ponerIconos(T);
       return;
     }
@@ -1511,7 +1511,7 @@
       nadmin() && ['#/mas/links', 'Links de pago', 'Cómo te pagan: link o ⚡ Mercado Pago', 'tarjeta', 'mercado pago transferencia cobro'],
       nadmin() && ['#/mas/favoritos', 'Favoritos', '', 'corazon'],
       nadmin() && ['#/mas/estadisticas', 'Estadísticas', '', 'grafico'],
-      nadmin() && ['#/mas/modulos', 'Módulos', 'Destacado, acceso QR, tarifas…', 'apps'],
+      nadmin() && ['#/mas/modulos', 'Adquirir módulos', 'Combos y módulos sueltos', 'carro'],
       nadmin() && ['#/mas/patentes', 'Mis patentes', 'Los autos con los que reservas', 'auto'],
       nadmin() && ['#/premium', 'Mi plan', 'Free o Premium', 'estrella', 'premium pagar'],
       ['#/mas/cuenta', 'Mi cuenta', 'QR, alerta de zona, respaldo y versión', 'usuario', 'clave'],
