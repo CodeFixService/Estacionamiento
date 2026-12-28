@@ -7,6 +7,7 @@ UN solo tipo de cuenta (sin equipo, sucursales, parquímetro ni EV). Su WhatsApp
 | URL | Qué es | Código |
 |---|---|---|
 | `/` | App única (SPA por `#/`): 🗺️ mapa de estacionamientos, buscar, reservar/arrendar, mis estacionamientos, mensajes, Más | index.html + js/app.js |
+| `/conoce/` | G232 Página para Google (no editar: se arma en centromando nucleo/portada.py CONOCE) | conoce/index.html |
 | `#/admin` | Panel propio: verificaciones, denuncias, usuarios (precios, planes y versiones = CM) | js/admin.js |
 | `/actualizar.html` | Pantalla de "Actualizando" | actualizar.html |
 - Propios: `js/app.js` (pantallas), `js/base.js` (servidor, sesión, fotos, íconos, QR, modales; pasa `pro` a CFX_AYUDA), `js/mapa.js` (maplibre a pedido, estilo guardado 7 días), `js/admin.js`, `js/config.js` (VERSION; la base que pide el panel sale de version.json → bd, G213). El resto de `js/*.js` = núcleo.
