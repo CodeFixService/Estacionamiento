@@ -588,7 +588,7 @@
       if (!e.mio) { location.hash = '#/e/' + id; return; }
     } else if (a.uso.publicados >= a.lim.publicar) {
       V.innerHTML = '<h1>Publicar estacionamiento</h1><div class="card center"><div style="font-size:48px">⭐</div><h2>Llegaste al límite de tu plan</h2>' +
-        '<p class="muted">Con el plan Gratis puedes publicar ' + a.lim.publicar + ' estacionamiento. Con <b>Premium</b> publicas más, con pin dorado destacado y estadísticas.</p>' +
+        '<p class="muted">Con el plan Gratis puedes publicar ' + a.lim.publicar + ' estacionamiento. Con <b>Premium</b> publicas más y ves tus estadísticas.</p>' +
         '<a class="btn gold block" href="#/premium">Hazte Premium</a><a class="btn line block" style="margin-top:8px" href="#/mis/publicados">Ver mis estacionamientos</a></div>';
       return;
     }
@@ -711,7 +711,7 @@
         !adm && { k: 'links', ico: '💳', t: 'Links de pago', grupo: g, abrir: en(vLinks) },
         !adm && { k: 'favoritos', ico: '❤️', t: 'Favoritos', grupo: 'Tus autos', abrir: en(vFavoritos) },
         !adm && { k: 'estadisticas', ...(Api.puede('estadisticas') ? {} : { dato: '🔒 PRO', apagado: true }), ico: '📊', t: 'Estadísticas', grupo: g, abrir: en(vEstadisticas) },
-        !adm && { k: 'modulos', ico: '🛒', t: 'Adquirir módulos', d: 'Combos y módulos sueltos', grupo: 'Tu plan', abrir: en(vModulos) },
+        !adm && { k: 'modulos', ico: '🛒', t: 'Adquirir módulos', d: 'Módulos para tu negocio', grupo: 'Tu plan', abrir: en(vModulos) },
         !adm && { k: 'acceso', ...enc('acceso'), ico: '🔑', t: 'Control de acceso', d: 'Valida el pase QR de cada reserva', grupo: g, abrir: en(vAcceso) },
         !adm && { k: 'descuentos', ...enc('descuentos'), ico: '🏷️', t: 'Descuento por estadía larga', grupo: g, abrir: en(vDescuentos) },
         !adm && { k: 'ganancias', ...enc('ganancias'), ico: '💰', t: 'Ganancias y ocupación', grupo: g, abrir: en(vGanancias) },
@@ -747,7 +747,7 @@
     const a = Api.cuenta, r = await Api.rpc('mis_estacionamientos');
     T.innerHTML = (r.length && a.link_listo === false ? '<div id="pubSinMedio"></div>' : '') + '<div class="row between"><span class="muted small">Usas ' + r.length + ' de ' + a.lim.publicar + ' publicaciones</span><a class="btn small" href="#/publicar">' + ico('plus') + ' Publicar</a></div>' +
       '<div class="barra"><i style="width:' + Math.min(100, r.length / Math.max(1, a.lim.publicar) * 100) + '%"></i></div>' +
-      (!Api.puede('destacado') ? '<a class="aviso" style="display:block;margin:10px 0;color:var(--ink)" href="#/premium">⭐ <b>Premium:</b> publica más, pin dorado destacado y estadísticas.</a>' : '') +
+      (!Api.puede('estadisticas') ? '<a class="aviso" style="display:block;margin:10px 0;color:var(--ink)" href="#/premium">⭐ <b>Premium:</b> publica más y mira tus estadísticas.</a>' : '') +
       (r.length ? '<div id="fxPub"></div><div id="pubL">' + r.map((e) => '<div class="card" data-pub' + fxA({ est: e.estado, vis: e.visible ? 'si' : 'no', comuna: e.comuna || '', nombre: e.titulo,
         vistas: (e.stats && e.stats.vistas) || 0 }) + ' style="margin-top:10px"><a class="row" href="#/e/' + e.id + '" style="color:var(--ink)">' + imgMini(e.foto) + '<div class="grow"><b>' + esc(e.titulo) + '</b><div class="small muted">' + esc(e.comuna || '') + '</div><div class="small">' + esc(precioTxt(e)) + '</div>' +
           '<div style="margin-top:4px">' + pill(ESTADO_EST[e.estado]) + (!e.visible ? ' <span class="pill warn">No visible: supera tu plan</span>' : '') + '</div></div></a>' +
@@ -777,7 +777,7 @@
   const verModulo = (k) => window.CFX_MODULOS_TIENDA && CFX_MODULOS_TIENDA.probar(k, { rpc: (f, x) => Api.rpc(f, x), alCambiar: () => setTimeout(() => location.reload(), 1500) });
   const sinMod = (T, k, txt) => { T.innerHTML = '<p class="muted small">' + esc(txt) + '</p><div class="aviso">🧩 Este módulo aún no está activo.</div><button class="btn block" id="mVer" style="margin-top:10px">🧩 Ver el módulo</button>'; T.querySelector('#mVer').onclick = () => verModulo(k); };
   function vModulos(T) {
-    T.innerHTML = '<p class="muted small">Elige un combo o suma solo lo que te sirve.</p><div id="modZona"></div>';
+    T.innerHTML = '<p class="muted small">Suma solo lo que te sirve.</p><div id="modZona"></div>';
     if (window.CFX_MODULOS_TIENDA) CFX_MODULOS_TIENDA.montar(T.querySelector('#modZona'), { rpc: (f, x) => Api.rpc(f, x), alCambiar: () => setTimeout(() => location.reload(), 1500) }).cargar();
   }
   // 🔑 Control de acceso: escribe o escanea el pase → ✅ vigente / ⛔ → anota entrada o salida.
@@ -1229,7 +1229,7 @@
       : a && a.premium && a.plan_origen !== 'prueba' && diasRest > ((aj.reglas || {}).dias_aviso_vencimiento || 3) ? 'activo' : 'comprar';
     const v = (x) => x === true ? '✓' : x === false || x == null ? '—' : x >= 500 ? 'Ilimitados' : x;
     const filas = [['Estacionamientos publicados', 'publicar'], ['Arriendos activos a la vez', 'arrendar'], ['Fotos por estacionamiento', 'fotos'], ['Favoritos', 'favoritos'],
-      ['Pin dorado destacado', 'destacado'], ['Estadísticas', 'estadisticas'], ['Alerta de zona', 'alertas'], ['QR con tu color', 'qr_color']];
+      ...(pr.destacado ? [['Pin dorado destacado', 'destacado']] : []), ['Estadísticas', 'estadisticas'], ['Alerta de zona', 'alertas'], ['QR con tu color', 'qr_color']];
     const heroIni = '<div class="card center" style="background:linear-gradient(160deg,#0b1020,#1e3a8a);color:#fff;border:0"><div style="font-size:46px">⭐</div><h1>';
     const incluye = '<div class="card" style="margin-top:12px"><b>Incluye</b><ul class="small" style="margin:8px 0 0;padding-left:18px">' + ((pl.premium || {}).beneficios || []).map((b) => '<li>' + esc(b) + '</li>').join('') + '</ul></div>';
     if (modo === 'admin' || modo === 'vitalicio') {
@@ -1511,7 +1511,7 @@
       nadmin() && ['#/mas/links', 'Links de pago', 'Cómo te pagan: link o ⚡ Mercado Pago', 'tarjeta', 'mercado pago transferencia cobro'],
       nadmin() && ['#/mas/favoritos', 'Favoritos', '', 'corazon'],
       nadmin() && ['#/mas/estadisticas', 'Estadísticas', '', 'grafico'],
-      nadmin() && ['#/mas/modulos', 'Adquirir módulos', 'Combos y módulos sueltos', 'carro'],
+      nadmin() && ['#/mas/modulos', 'Adquirir módulos', 'Módulos para tu negocio', 'carro'],
       nadmin() && ['#/mas/patentes', 'Mis patentes', 'Los autos con los que reservas', 'auto'],
       nadmin() && ['#/premium', 'Mi plan', 'Free o Premium', 'estrella', 'premium pagar'],
       ['#/mas/cuenta', 'Mi cuenta', 'QR, alerta de zona, respaldo y versión', 'usuario', 'clave'],
