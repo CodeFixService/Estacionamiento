@@ -1,6 +1,7 @@
 {
-  "version": "2.129",
-  "bd": 115,
+  "version": "2.130",
+  "bd": 116,
   "funcion": "1.7",
-  "notas": "🔎 El buscador entiende como hablas (me deben, cuadrar, modo oscuro), aunque te equivoques en una letra. · 🔎 Google y WhatsApp muestran mejor la app al buscarla o compartirla. · 🆕 Lo que activas dice Nuevo 7 días en ☰ Más, y si compras un módulo a precio de lanzamiento lo conservas mientras pagues a tiempo. · 🩺 La app ya no anota fallas falsas al instalarla con mala señal. · 🎨 Todo cuadradito: botones parejos, montos enteros y, en el computador, la lista del mapa se ve completa. · 🚀 Más velocidad: el mapa aparece antes y la app pesa menos al instalarla."
+  "notas": "🔔 Menos avisos y mejor elegidos: máximo 3 al día, y en ☰ Más → 📣 Promos y novedades los apagas (los de tus pagos siempre llegan). · 🔜 En Módulos ves lo que viene, con su demo, y puedes tocar Avísame cuando salga. · 💳 Al pagar ves el precio exacto, y si el pago automático falla tienes 7 días para arreglarlo sin perder el módulo. · 🔕 Tus clientes pueden silenciar las promos de un negocio, sin apagar las demás. · 🔎 El buscador entiende como hablas (me deben, cuadrar, modo oscuro), aunque te equivoques en una letra. · 🔎 Google y WhatsApp muestran mejor la app al buscarla o compartirla.",
+  "novedades": [{"t": "Tú decides qué avisos te llegan", "d": "Apaga las promos cuando quieras en ☰ Más → Promos y novedades. Los avisos de tus pagos siguen llegando.", "ico": "🔔", "link": "", "publico": "todos"}, {"t": "Mira lo que viene", "d": "En Módulos ves lo próximo con su demo y puedes pedir que te avisemos.", "ico": "🔜", "link": "", "publico": "negocios"}]
 }
